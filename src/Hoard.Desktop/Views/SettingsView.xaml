@@ -31,7 +31,7 @@
               <DataTemplate>
                 <StackPanel Orientation="Horizontal">
                   <Border Width="12" Height="12" CornerRadius="6" Margin="0,0,8,0" VerticalAlignment="Center"
-                          Background="{Binding Hex, Converter={StaticResource HexToBrush}}"/>
+                          Background="{Binding Swatch, Converter={StaticResource HexToBrush}}"/>
                   <TextBlock Text="{Binding Name}"/>
                 </StackPanel>
               </DataTemplate>
@@ -41,7 +41,7 @@
           <TextBlock Grid.Row="2" Text="Window backdrop" VerticalAlignment="Center"/>
           <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="0,4">
             <ComboBox ItemsSource="{Binding BackdropOptions}" SelectedItem="{Binding SelectedBackdrop}" Width="220"/>
-            <TextBlock Text="Mica and Acrylic need Windows 11; otherwise a solid background is used." Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+            <TextBlock Text="Light theme only; dark is always solid. Mica and Acrylic need Windows 11." Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0"/>
           </StackPanel>
         </Grid>
       </ui:Card>

@@ -25,10 +25,11 @@ public sealed class ChartTheme
         SKColor.Parse("#2a78d6"), SKColor.Parse("#eb6834"), SKColor.Parse("#1baf7a"), SKColor.Parse("#eda100"),
         SKColor.Parse("#e87ba4"), SKColor.Parse("#008300"), SKColor.Parse("#4a3aa7"), SKColor.Parse("#e34948"),
     ];
+    // Dark: the dashboards' saturated palette (Reports/Web/dashboard.js PAL), so native charts match them.
     private static readonly SKColor[] DarkPalette =
     [
-        SKColor.Parse("#3987e5"), SKColor.Parse("#d95926"), SKColor.Parse("#199e70"), SKColor.Parse("#c98500"),
-        SKColor.Parse("#d55181"), SKColor.Parse("#008300"), SKColor.Parse("#9085e9"), SKColor.Parse("#e66767"),
+        SKColor.Parse("#00B4FF"), SKColor.Parse("#FF6B2C"), SKColor.Parse("#00E5A0"), SKColor.Parse("#FFB020"),
+        SKColor.Parse("#FF2E88"), SKColor.Parse("#3DDC84"), SKColor.Parse("#A259FF"), SKColor.Parse("#FF4D5E"),
     ];
 
     // A wider categorical set for charts that stack many series (net worth by account type): hues spread around the wheel.
@@ -40,18 +41,18 @@ public sealed class ChartTheme
     ];
     private static readonly SKColor[] DarkWide =
     [
-        SKColor.Parse("#3987e5"), SKColor.Parse("#d95926"), SKColor.Parse("#199e70"), SKColor.Parse("#c98500"),
-        SKColor.Parse("#a569bd"), SKColor.Parse("#e66767"), SKColor.Parse("#22b8d1"), SKColor.Parse("#9aa62e"),
-        SKColor.Parse("#d55181"), SKColor.Parse("#8d6e63"), SKColor.Parse("#9085e9"), SKColor.Parse("#2e9e2e"),
+        SKColor.Parse("#00B4FF"), SKColor.Parse("#FF2E88"), SKColor.Parse("#FFB020"), SKColor.Parse("#00E5A0"),
+        SKColor.Parse("#A259FF"), SKColor.Parse("#FF6B2C"), SKColor.Parse("#2BD9FE"), SKColor.Parse("#FFE14D"),
+        SKColor.Parse("#5C7CFF"), SKColor.Parse("#3DDC84"), SKColor.Parse("#E45CFF"), SKColor.Parse("#00C2A8"),
     ];
     public SKColor[] WidePalette => IsDark ? DarkWide : LightWide;
 
     public bool IsDark => _theme.IsDark;
     public SKColor[] Palette => IsDark ? DarkPalette : LightPalette;
     public SKColor Ink => IsDark ? SKColor.Parse("#ffffff") : SKColor.Parse("#0b0b0b");
-    public SKColor Muted => IsDark ? SKColor.Parse("#c3c2b7") : SKColor.Parse("#52514e");
-    public SKColor Grid => IsDark ? SKColor.Parse("#3a3a38") : SKColor.Parse("#e6e5e2");
-    public SKColor Surface => IsDark ? SKColor.Parse("#1a1a19") : SKColor.Parse("#fcfcfb");
+    public SKColor Muted => IsDark ? SKColor.Parse("#8a93a8") : SKColor.Parse("#52514e");
+    public SKColor Grid => IsDark ? SKColor.Parse("#232a37") : SKColor.Parse("#e6e5e2");
+    public SKColor Surface => IsDark ? SKColor.Parse("#151a23") : SKColor.Parse("#fcfcfb");
 
     public SKColor Slot(int index) => Palette[index % Palette.Length];
 
@@ -127,36 +128,6 @@ public sealed class ChartTheme
         YToolTipLabelFormatter = p => p.Coordinate.PrimaryValue.ToString("C0"),
     };
 
-    /// <summary>Suggested pixel height for a horizontal bar chart with <paramref name="rows"/> categories.</summary>
-    public static double BarChartHeight(int rows) => Math.Max(320, 40 * rows + 70);
-
-    /// <summary>Horizontal bars, one per account type, each in its configured color (a series per type so colors follow entities).</summary>
-    public static ISeries[] TypeBars(IReadOnlyList<TypeBalanceGroup> groups, ChartTheme theme)
-    {
-        var series = new List<ISeries>();
-        for (var i = 0; i < groups.Count; i++)
-        {
-            var g = groups[i];
-            var values = new double?[groups.Count];
-            values[i] = (double)g.Total;
-            series.Add(new RowSeries<double?>
-            {
-                Name = g.Name,
-                Values = values,
-                Fill = new SolidColorPaint(theme.ColorFor(g.Color, i)),
-                Stroke = null,
-                MaxBarWidth = 28,
-                Rx = 4, Ry = 4,
-                IgnoresBarPosition = true,
-                YToolTipLabelFormatter = p => p.Coordinate.PrimaryValue.ToString("C0"),
-                // The tooltip heading would otherwise be the bar's row index run through the currency axis labeler
-                // ("$7"); the series name already says which type it is, so drop the heading.
-                XToolTipLabelFormatter = _ => LiveCharts.IgnoreToolTipLabel,
-                IsVisibleAtLegend = false,
-            });
-        }
-        return series.ToArray();
-    }
 }
 
 /// <summary>
@@ -207,9 +178,9 @@ public static class ChartResources
     public static void Update(bool isDark)
     {
         if (Application.Current is not { } app) return;
-        var ink = isDark ? SKColor.Parse("#f3f3f1") : SKColor.Parse("#1b1b1a");
-        app.Resources[LegendText] = new SolidColorPaint(isDark ? SKColor.Parse("#d6d5cf") : SKColor.Parse("#3b3a37"));
+        var ink = isDark ? SKColor.Parse("#e3e7f0") : SKColor.Parse("#1b1b1a");
+        app.Resources[LegendText] = new SolidColorPaint(isDark ? SKColor.Parse("#a7b0c3") : SKColor.Parse("#3b3a37"));
         app.Resources[TooltipText] = new SolidColorPaint(ink);
-        app.Resources[TooltipBackground] = new SolidColorPaint(isDark ? SKColor.Parse("#2c2c2a") : SKColor.Parse("#ffffff"));
+        app.Resources[TooltipBackground] = new SolidColorPaint(isDark ? SKColor.Parse("#0e121a") : SKColor.Parse("#ffffff"));
     }
 }

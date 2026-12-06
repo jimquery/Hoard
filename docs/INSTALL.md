@@ -10,6 +10,8 @@ during setup. The only accounts you need are with the data providers described i
 - About 600 MB of disk for the program and the MySQL server, plus room for your data (a few years of transactions
   is well under 100 MB).
 - Administrator rights for the install itself (it registers two Windows services).
+- The **Microsoft Edge WebView2 Runtime**, which draws the Dashboard and Reports. Windows 10 and 11 include it; if it
+  has been removed, those pages say so, and installing it from Microsoft and restarting Hoard brings them back.
 - A **SimpleFIN Bridge** account for bank and brokerage connections (step 3).
 - Optionally a **RentCast** API key for automatic home valuations (step 4).
 

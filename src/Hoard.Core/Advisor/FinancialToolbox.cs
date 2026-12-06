@@ -262,7 +262,7 @@ public sealed class FinancialToolbox
     private async Task<object> NetWorthAsync(int months, CancellationToken ct)
     {
         var today = _today();
-        var report = await _reporting.NetWorthAsync(today.AddMonths(-months), today, ct);
+        var report = await _reporting.NetWorthAsync(today.AddMonths(-months), today, ct: ct);
         var points = report.Points.Where(p => p.Date.Day == 1 || p.Date == today).ToList();
         return new
         {

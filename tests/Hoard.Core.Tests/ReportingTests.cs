@@ -136,6 +136,8 @@ public sealed class FakeReportRepository : IReportRepository
     public Task<IReadOnlyList<DailyTotalRow>> ListDailyTransactionTotalsAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<DailyTotalRow>>(Totals);
     public Task<IReadOnlyList<MonthlyIncomeExpense>> MonthlyIncomeExpenseAsync(DateOnly fromMonth, DateOnly toMonthExclusive, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<MonthlyIncomeExpense>>(Monthly.Where(m => m.Month >= fromMonth && m.Month < toMonthExclusive).ToList());
+    public Task<IReadOnlyList<AccountMonthIncomeExpense>> MonthlyIncomeExpenseByAccountAsync(DateOnly fromMonth, DateOnly toMonthExclusive, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<AccountMonthIncomeExpense>>([]);
     public Task<IReadOnlyList<CategorySpend>> SpendingByCategoryAsync(DateOnly monthStart, DateOnly monthEndExclusive, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<CategorySpend>>([]);
     public List<MonthGroupSpend> Spend { get; } = new();
     public Task<IReadOnlyList<MonthGroupSpend>> MonthlySpendingByGroupAsync(DateOnly fromMonth, DateOnly toMonthExclusive, CancellationToken ct = default) =>

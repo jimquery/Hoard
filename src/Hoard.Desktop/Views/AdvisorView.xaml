@@ -89,8 +89,8 @@
           <!-- Starter prompts while the conversation is empty -->
           <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="760" Margin="24"
                       Visibility="{Binding HasMessages, Converter={StaticResource InverseBoolToVis}}">
-            <ui:SymbolIcon Symbol="Sparkle24" FontSize="36" HorizontalAlignment="Center" Margin="0,0,0,8"
-                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
+            <Image Source="{DynamicResource BrandAdvisor}" Width="56" Height="56" HorizontalAlignment="Center" Margin="0,0,0,10"
+                   RenderOptions.BitmapScalingMode="HighQuality"/>
             <TextBlock Text="What would you like to look at?" Style="{StaticResource Headline}" HorizontalAlignment="Center" Margin="0,0,0,14"/>
             <ItemsControl ItemsSource="{Binding Prompts}">
               <ItemsControl.ItemsPanel>

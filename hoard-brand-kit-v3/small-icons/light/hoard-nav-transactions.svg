@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+<defs><linearGradient id="nv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A4870"/><stop offset="1" stop-color="#202B48"/></linearGradient>
+<linearGradient id="nv2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4A5A86"/><stop offset="1" stop-color="#2E3B5E"/></linearGradient>
+<linearGradient id="au" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD25A"/><stop offset="1" stop-color="#F29A0C"/></linearGradient>
+<linearGradient id="au2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE38F"/><stop offset="1" stop-color="#F7B731"/></linearGradient>
+<linearGradient id="bl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4A97FF"/><stop offset="1" stop-color="#1F5FD6"/></linearGradient>
+<linearGradient id="gr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4FCB62"/><stop offset="1" stop-color="#1F9A3B"/></linearGradient>
+<linearGradient id="rd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF5E52"/><stop offset="1" stop-color="#D3261D"/></linearGradient></defs>
+<path d="M4 8.5L8 4.5L12 8.5H9.3V13H6.7V8.5Z" fill="#F29A0C"/><path d="M20 15.5L16 19.5L12 15.5H14.7V11H17.3V15.5Z" fill="#1E2842"/>
+</svg>

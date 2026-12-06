@@ -30,6 +30,20 @@ public sealed class NetWorthReport
     public DateOnly? EarliestData { get; init; }
     /// <summary>Configured chart color per account type name (#RRGGBB), when set.</summary>
     public IReadOnlyDictionary<string, string> TypeColors { get; init; } = new Dictionary<string, string>();
+    /// <summary>Per account: its balance on the first day shown (null when its history starts later) and on the last.</summary>
+    public IReadOnlyDictionary<long, AccountBalanceChange> AccountChanges { get; init; } = new Dictionary<long, AccountBalanceChange>();
+}
+
+/// <summary>An account's balance at the start and end of a net-worth range.</summary>
+public sealed record AccountBalanceChange(decimal? Start, decimal End);
+
+/// <summary>Income and expenses of one account in one month, counted like <see cref="MonthlyIncomeExpense"/>.</summary>
+public sealed class AccountMonthIncomeExpense
+{
+    public DateOnly Month { get; init; }
+    public long AccountId { get; init; }
+    public decimal Income { get; init; }
+    public decimal Expense { get; init; }
 }
 
 /// <summary>One account type with its accounts and totals, for the dashboard and balances-by-type report.</summary>
@@ -161,6 +175,7 @@ public sealed class SpendingTransactionRow
 public sealed class SpendingActivityRow
 {
     public long Id { get; init; }
+    public long AccountId { get; init; }
     public string AccountName { get; init; } = "";
     public DateTime PostedAtUtc { get; init; }
     /// <summary>Money spent, positive; a refund in an expense category is negative.</summary>
@@ -169,6 +184,10 @@ public sealed class SpendingActivityRow
     public string? Payee { get; init; }
     public string? CategoryName { get; init; }
     public string GroupName { get; init; } = "Uncategorized";
+    /// <summary>The transaction's category (null when uncategorized).</summary>
+    public long? CategoryId { get; init; }
+    /// <summary>The category's top-level group: its parent, or the category itself (null when uncategorized).</summary>
+    public long? GroupId { get; init; }
 }
 
 public enum SubscriptionCadence

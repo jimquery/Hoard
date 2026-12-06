@@ -9,10 +9,14 @@ public sealed class ReportingService
 
     public const string UntypedName = "(untyped)";
 
-    /// <summary>Daily net worth from <paramref name="from"/> (or the earliest data) to today.</summary>
-    public async Task<NetWorthReport> NetWorthAsync(DateOnly? from = null, DateOnly? to = null, CancellationToken ct = default)
+    /// <summary>
+    /// Daily net worth from <paramref name="from"/> (or the earliest data) to today. With <paramref name="accountIds"/>
+    /// only those accounts count (the dashboard's person, bank and institution filters).
+    /// </summary>
+    public async Task<NetWorthReport> NetWorthAsync(DateOnly? from = null, DateOnly? to = null, IReadOnlySet<long>? accountIds = null, CancellationToken ct = default)
     {
         var accounts = await _repo.ListActiveAccountsAsync(ct);
+        if (accountIds is not null) accounts = accounts.Where(a => accountIds.Contains(a.AccountId)).ToList();
         var snapshots = (await _repo.ListSnapshotsAsync(ct)).GroupBy(s => s.AccountId)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<(DateOnly, decimal)>)g.Select(s => (DateOnly.FromDateTime(s.AsOf), s.Balance)).ToList());
         var totals = (await _repo.ListDailyTransactionTotalsAsync(ct)).GroupBy(t => t.AccountId)
@@ -69,6 +73,13 @@ public sealed class ReportingService
             points.Add(new NetWorthPoint { Date = d, Assets = assets, Liabilities = liabilities, ByType = byType, IsEstimated = estimated });
         }
 
+        // Each account's balance on the first and last day shown (no start when its history begins later).
+        var accountChanges = withData.Where(a => perAccount[a.AccountId].Count > 0).ToDictionary(a => a.AccountId, a =>
+        {
+            var series = perAccount[a.AccountId];
+            return new AccountBalanceChange(dataStart[a.AccountId] <= start ? series[0].Balance : null, series[^1].Balance);
+        });
+
         return new NetWorthReport
         {
             Points = points,
@@ -77,6 +88,7 @@ public sealed class ReportingService
             ReliableFrom = reliableFrom,
             EarliestData = earliest,
             TypeColors = typeColors,
+            AccountChanges = accountChanges,
         };
     }
 
@@ -187,6 +199,10 @@ public sealed class ReportingService
             result.Add(rows.GetValueOrDefault(m) ?? new MonthlyIncomeExpense { Month = m });
         return result;
     }
+
+    /// <summary>Income and expenses per account for each month in [<paramref name="fromMonth"/>, <paramref name="toMonthExclusive"/>).</summary>
+    public Task<IReadOnlyList<AccountMonthIncomeExpense>> IncomeVsExpenseByAccountAsync(DateOnly fromMonth, DateOnly toMonthExclusive, CancellationToken ct = default) =>
+        _repo.MonthlyIncomeExpenseByAccountAsync(new DateOnly(fromMonth.Year, fromMonth.Month, 1), new DateOnly(toMonthExclusive.Year, toMonthExclusive.Month, 1), ct);
 
     /// <summary>Spending by category for a month and for the same month one year earlier.</summary>
     public async Task<SpendingComparison> SpendingComparisonAsync(DateOnly month, CancellationToken ct = default)

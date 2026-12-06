@@ -33,6 +33,7 @@ public sealed class AccountBalanceRow
 {
     public long AccountId { get; set; }
     public string Name { get; set; } = "";
+    public long InstitutionId { get; set; }
     public string InstitutionName { get; set; } = "";
     /// <summary>Bank/organization name as reported by the provider, falling back to the institution name.</summary>
     public string BankName { get; set; } = "";
@@ -64,6 +65,8 @@ public interface IReportRepository
     Task<IReadOnlyList<AccountSnapshotRow>> ListSnapshotsAsync(CancellationToken ct = default);
     Task<IReadOnlyList<DailyTotalRow>> ListDailyTransactionTotalsAsync(CancellationToken ct = default);
     Task<IReadOnlyList<MonthlyIncomeExpense>> MonthlyIncomeExpenseAsync(DateOnly fromMonth, DateOnly toMonthExclusive, CancellationToken ct = default);
+    /// <summary>As <see cref="MonthlyIncomeExpenseAsync"/>, split by account.</summary>
+    Task<IReadOnlyList<AccountMonthIncomeExpense>> MonthlyIncomeExpenseByAccountAsync(DateOnly fromMonth, DateOnly toMonthExclusive, CancellationToken ct = default);
     Task<IReadOnlyList<CategorySpend>> SpendingByCategoryAsync(DateOnly monthStart, DateOnly monthEndExclusive, CancellationToken ct = default);
     Task<IReadOnlyList<MonthGroupSpend>> MonthlySpendingByGroupAsync(DateOnly fromMonth, DateOnly toMonthExclusive, CancellationToken ct = default);
     /// <summary>
@@ -106,7 +109,7 @@ public sealed class ReportRepository : IReportRepository
     {
         using var c = await _f.OpenAsync(ct);
         return (await c.QueryAsync<AccountBalanceRow>("""
-            SELECT a.id AS account_id, COALESCE(NULLIF(a.display_name, ''), a.name) AS name, i.name AS institution_name,
+            SELECT a.id AS account_id, COALESCE(NULLIF(a.display_name, ''), a.name) AS name, i.id AS institution_id, i.name AS institution_name,
                    COALESCE(NULLIF(a.org_name, ''), i.name) AS bank_name,
                    a.owner_id, o.name AS owner_name, o.date_of_birth AS owner_date_of_birth,
                    cat.id AS type_id, cat.name AS type_name, cat.kind AS type_kind, cat.color AS type_color, COALESCE(cat.sort_order, 9999) AS type_sort_order,
@@ -163,7 +166,7 @@ public sealed class ReportRepository : IReportRepository
     }
 
     private const string CategorizedTransactions = """
-        SELECT t.amount, t.posted_at_utc, t.category_id,
+        SELECT t.amount, t.posted_at_utc, t.category_id, t.account_id,
                c.kind AS kind, c.parent_id, c.name AS category_name,
                COALESCE(p.id, c.id) AS group_id, COALESCE(p.name, c.name) AS group_name
           FROM transactions t
@@ -197,6 +200,20 @@ public sealed class ReportRepository : IReportRepository
             UncategorizedIncome = r.UncIncome,
             UncategorizedExpense = r.UncExpense,
         }).ToList();
+    }
+
+    public async Task<IReadOnlyList<AccountMonthIncomeExpense>> MonthlyIncomeExpenseByAccountAsync(DateOnly fromMonth, DateOnly toMonthExclusive, CancellationToken ct = default)
+    {
+        using var c = await _f.OpenAsync(ct);
+        var rows = await c.QueryAsync<(DateTime Month, long AccountId, decimal Income, decimal Expense)>($"""
+            SELECT DATE(DATE_FORMAT(x.posted_at_utc, '%Y-%m-01')) AS month, x.account_id,
+                   SUM(CASE WHEN x.kind = @income THEN x.amount WHEN x.kind IS NULL AND x.amount > 0 THEN x.amount ELSE 0 END) AS income,
+                   SUM(CASE WHEN x.kind = @expense THEN -x.amount WHEN x.kind IS NULL AND x.amount < 0 THEN -x.amount ELSE 0 END) AS expense
+              FROM ({CategorizedTransactions}) x
+             GROUP BY DATE(DATE_FORMAT(x.posted_at_utc, '%Y-%m-01')), x.account_id
+             ORDER BY month
+            """, new { from = ToDateTime(fromMonth), to = ToDateTime(toMonthExclusive), income = CategoryKind.Income, expense = CategoryKind.Expense });
+        return rows.Select(r => new AccountMonthIncomeExpense { Month = DateOnly.FromDateTime(r.Month), AccountId = r.AccountId, Income = r.Income, Expense = r.Expense }).ToList();
     }
 
     public async Task<IReadOnlyList<CategorySpend>> SpendingByCategoryAsync(DateOnly monthStart, DateOnly monthEndExclusive, CancellationToken ct = default)
@@ -251,8 +268,9 @@ public sealed class ReportRepository : IReportRepository
     {
         using var c = await _f.OpenAsync(ct);
         return (await c.QueryAsync<SpendingActivityRow>("""
-            SELECT t.id, COALESCE(NULLIF(a.display_name, ''), a.name) AS account_name, t.posted_at_utc, -t.amount AS spent,
-                   t.description, t.payee, c.name AS category_name, COALESCE(p.name, c.name, 'Uncategorized') AS group_name
+            SELECT t.id, t.account_id, COALESCE(NULLIF(a.display_name, ''), a.name) AS account_name, t.posted_at_utc, -t.amount AS spent,
+                   t.description, t.payee, c.name AS category_name, COALESCE(p.name, c.name, 'Uncategorized') AS group_name,
+                   c.id AS category_id, COALESCE(p.id, c.id) AS group_id
               FROM transactions t
               JOIN accounts a ON a.id = t.account_id
               JOIN account_categories acat ON acat.id = a.category_id AND acat.include_in_spending = 1

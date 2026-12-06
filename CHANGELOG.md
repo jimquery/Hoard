@@ -1,5 +1,33 @@
 # Hoard changelog
 
+## 4.0.0 — 2026-12-06
+
+A new look. The Dashboard and every report are now interactive ECharts dashboards, the dark theme matches them, and
+Hoard has a new logo, icons and app icon. No database changes. Install `Hoard-4.0.0-x64.msi`, or let 3.2.0 install it
+automatically; it upgrades any 2.x or 3.x install in place.
+
+### Changed
+- **Reports are now interactive dashboards.** Net worth, Cash flow (was Income vs. expenses), Spending, Budget vs.
+  actual, Balances (was Balances by account type), College savings and Subscriptions are drawn with Apache ECharts in an
+  embedded WebView2 browser, styled as a dark dashboard with bright colors (a light version follows the app theme).
+  New views include a cash-flow diagram, savings-rate gauge, net-worth allocation donut and treemap, budget heatmap, and
+  a subscription charge timeline. The Spending dashboard is a cross-filtering explorer: clicking a month, group,
+  category, merchant, account, weekday or day filters every other chart and the transaction list. Data never leaves the
+  PC; the dashboards are served from the install folder. Needs the Microsoft Edge WebView2 Runtime, which Windows 10
+  and 11 already include.
+- **New brand.** A larger navigation rail with the Hoard logo at the top, the brand's full-colour icons and bigger
+  labels; a new app icon (program, installer, taskbar and title bar); and the brand's AI Advisor icon on the Advisor's
+  start screen. The logo, icons and window icon switch between their light and dark versions with the theme.
+- **New Dashboard.** The home page is now an ECharts dashboard combining the most useful report charts (net-worth
+  trend and allocation, income vs. expenses, spending by category, net worth by person and by bank, top merchants, a
+  daily spending calendar, accounts and largest purchases) under a header that filters everything by person, bank,
+  institution and date range. The filters are remembered.
+- **Dark theme matches the dashboards.** Deep navy window, slate cards and inputs with blue-grey edges, brighter status
+  colors (green/red/amber), and full-strength accent highlights with a glow on the selected page. The dark theme now
+  uses a solid background (Mica/Acrylic apply to light only). The default accent is Hoard blue; "Windows accent" is still
+  available, and the accent presets are the dashboards' colors. The Weekly spending charts use the
+  dashboard palette in dark.
+
 ## 3.2.0 — 2026-11-07
 
 Hoard can now update itself. Install `Hoard-3.2.0-x64.msi` once by hand (3.1.0 and earlier cannot update

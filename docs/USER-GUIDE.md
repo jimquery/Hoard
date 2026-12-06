@@ -8,23 +8,35 @@ For installation and connecting providers see [INSTALL.md](INSTALL.md).
 
 ## The window
 
-The navigation rail on the left switches between six pages: **Dashboard**, **Institutions**, **Accounts**,
-**Transactions**, **Reports** and **Settings**. The status bar at the bottom shows the result of the last action
+The Hoard logo heads the navigation rail on the left, which switches between eight pages: **Dashboard**,
+**Institutions**, **Accounts**, **Transactions**, **Budget**, **Reports**, **AI Advisor** and **Settings**. The selected
+page's button is lit in the accent colour. The status bar at the bottom shows the result of the last action
 and your current assets, liabilities and net worth; a spinner appears while Hoard is busy.
 
 Keyboard shortcuts: **F5** syncs every institution, **Ctrl+R** refreshes the current data.
 
-Hoard follows the Windows light/dark theme and accent colour by default; both can be changed on the Settings page.
+Hoard follows the Windows light/dark theme by default and uses its own blue accent; both can be changed on the Settings page. The dark theme matches the dashboards: a deep navy background, slate panels and bright highlights. The logo, the
+rail's icons and the window icon have light and dark versions and switch with the theme.
 
 ## Dashboard
 
-A summary of where you stand right now:
+A one-page summary built from the most useful report charts, in the same bright dashboard style as Reports.
 
-- **Net worth**, **assets** and **liabilities**, with how many accounts count and how many are excluded.
-- **Balances by account type** — a bar per type (Cash, Credit Card, Investment, …) in the type's colour, and
-  under it every account with its bank and balance.
-- **Owner filter** — show one household member's accounts, everyone's, or accounts with no owner.
-- When the data was last synced and as of when the balances are.
+**Header filters** — everything on the page follows them, and Hoard remembers them next time:
+- **Person**, **Bank** and **Institution**: tick one or more (each list shows how many accounts match the other two
+  filters). Changes apply when the list closes; **Show all** clears one filter.
+- **Date**: This month, 3M, 6M, YTD, 1Y, 2Y, All, or Custom (a from and to month). **Reset** returns to every account and
+  the last 12 months.
+
+**What it shows**
+- Tiles: net worth, its change over the range, assets, liabilities, income, spending and savings rate.
+- **Net worth over time**, stacked by account type, and **asset allocation** (click a slice to isolate that type).
+- **Income vs. expenses** by month and **spending by category** (click a month, a category, or a day in **Daily
+  spending** to open those transactions).
+- **Net worth by person** and **by bank** — click a bar to add or remove it as a filter.
+- **Top merchants**, **accounts** (balance and change over the range) and **largest purchases** (double-click to open).
+- **Open report ›** on a panel opens the full report it comes from.
+- The header shows as of when the balances are, the last sync, and any institution whose sync is failing.
 
 The dashboard reloads itself after a sync, an import, or any change on another page.
 
@@ -183,59 +195,68 @@ planning ahead.
 
 ## Reports
 
-Seven reports on tabs. All of them reload after a sync, an import or a budget change, and they follow the light/dark
-theme, including the legends and tooltips. Hover any chart for every series at that point.
+Seven interactive dashboards (Net worth, Cash flow, Spending, Budget vs. actual, Balances, College savings,
+Subscriptions) plus the **Possible duplicates** and **Weekly spending** tabs. The dashboards are drawn with ECharts
+inside the app; nothing is fetched from the internet. They reload after a sync, an import or a budget change (or
+press **Refresh**, or F5 while a dashboard has focus) and follow the light/dark theme. Every dashboard opens with a row
+of headline tiles; hover any chart for its figures, and click a legend entry to hide or show that series.
 
 ### Net worth
 
-Headline tiles (net worth, change over the range, assets, liabilities) above daily net worth over time, from the
-earliest data to today, stacked by account type (**Break down assets by account type**) or as one line. Drag to pan
-and scroll to zoom; **Reset zoom** returns to the whole range. Hoard records each account's balance every day it
-syncs; **Include estimated history** fills the days in between by walking the balance backwards through the
-transactions, so importing years of history extends the chart. With it off only observed days are shown.
+Tiles for net worth, the change over the range, assets, liabilities and the last 30 days. The main chart stacks every
+account type (assets above zero, liabilities below) with net worth as a line; turn off **By account type** for plain
+assets, liabilities and net worth. Drag or scroll to zoom, or use the slider beneath; **Reset zoom** returns to the
+whole range. **Click an allocation slice** to show only that type, and **click a month-end bar** to zoom to that month.
+The treemap shows where the assets are held; click a type to see its accounts. Hoard records each account's balance
+every day it syncs; **Estimated history** fills the days in between by walking the balance backwards through the
+transactions. With it off only observed days are shown.
 
-### Income vs. expenses
+### Cash flow
 
-Tiles for average monthly income, expenses and savings rate (complete months only), then income, expenses and net
-per month with a grid that adds the share of income saved. **Click a month's bar** (or double-click a row) to open
-that month on the Spending tab. Only accounts whose type is ticked for *Spending reports* count.
+Average monthly income, expenses and savings rate (complete months only), income against expenses with the net per
+month, a savings-rate gauge, a flow diagram from income into spending groups and savings, and cumulative savings.
+**Click a month** (or double-click a row) to open that month on the Spending dashboard. Only accounts whose type is
+ticked for *Spending reports* count.
 
 ### Spending
 
-Tiles for the month's spending, the same month a year earlier and the largest group. The twelve-month trend is
-stacked by category group: **click a column** to open that month and group. Below, a donut of the month by group:
-**click a slice** to drill into that group, which shows its categories against the same month last year (**All
-groups** goes back). The grid lists the categories (just the group's, when drilled in); **double-click a row** or use
-**Transactions** to open the matching transactions on the Transactions page.
+An explorer for any range (this month to three years). Every chart filters all the others: click a **month**, a
+**group or category** in the sunburst, a **merchant**, an **account**, a **day of the week** or a **day** in the
+calendar. The filters show as chips above the tiles; click ✕ on one, or **Clear all**. The tiles compare the
+selection with the same months a year earlier (when the filter allows a fair comparison). The transaction list
+follows the filters; double-click a transaction, or use **Open in Transactions**, to open the matching transactions
+on the Transactions page (by category and dates).
 
 ### Budget vs. actual
 
-For a month: tiles for the total target, what the groups with a target have spent, the projected month end and how
-many groups are over. The bar chart compares target, actual and (for the current month) projected spending per group;
-the chart beside it shows spending against target over the last 12 months, for all budgeted groups or for one group
-after you click its bar or row. Double-click a row for its transactions.
+For a month (use ‹ › to move): tiles for the total target, spending so far, the projected month end, groups over
+target and spending without a target. Each group's bar shows spending against its target (the grey bar) coloured by
+status, with a white mark at the projected month end. The rings show how much of the target is used against how much
+of the month has gone. **Click a group** for its last 12 months against target; the heatmap shows the share of target
+used per group and month (click a cell to open that month). Double-click a row for its transactions.
 
-### Balances by account type
+### Balances
 
-The dashboard's bar chart with a full grid: every type's total and each account beneath it, with excluded accounts
-listed but not totalled.
+Current balances by owner (**Everyone** or one person): a treemap of assets by type and account, the balance of each
+account type (click one to filter the list), assets by institution, and every account with its share of assets.
+Excluded accounts are listed but never totalled; **Show excluded accounts** hides them.
 
 ### College savings
 
-For an account type (College Savings by default), the balance per owner and a projection of its value when that
-person turns 18, compounded monthly at the annual rate you choose. The monthly contribution comes from, in order:
-the **Planned / mo** figure you enter per account in the grid, a page-level override, or the account's average
-deposits over the last twelve months; the report says which it used.
+For an account type (College Savings by default), the balance per owner and its projected value when that person
+turns 18, compounded monthly. Drag the **Annual growth** slider to try other rates. The growth chart shows the total
+with growth (solid) against what was put in (dashed). The monthly contribution comes from, in order: the
+**Planned / mo** figure you type per account in the table, the page's **Monthly contribution**, or the account's
+average deposits over the last twelve months; the table says which it used.
 
 ### Subscriptions
 
 Recurring charges found in the last three years: the same vendor charging the same (or a similar) amount every
 month, quarter or year. A price rise stays one subscription at its new price; a skipped month does not break a run.
-The headline totals what the active subscriptions cost per year and per month. The chart shows annual cost per
-vendor, tallest first; the grid lists every charge that belongs to a subscription with its date, vendor, cadence,
-description, account, category, amount and cost per year. **Active only** hides subscriptions whose charges have
-stopped. Rent, utilities and insurance recur just as regularly, so they appear too — the category column tells them
-apart.
+Tiles total the active subscriptions per year and per month. The bar chart ranks vendors by annual cost and the
+timeline plots every charge (bigger dots for bigger charges), both coloured by cadence. **Click a vendor** to list its
+charges. **Active only** hides subscriptions whose charges have stopped. Rent, utilities and insurance recur just as
+regularly, so they appear too; the category tells them apart.
 
 ## AI Advisor
 
@@ -255,7 +276,7 @@ it. The answers are general information about your own numbers, not regulated fi
 
 ## Settings
 
-- **Appearance** — theme (follow Windows, light, dark), accent colour, and window backdrop (Mica and Acrylic need
+- **Appearance** — theme (follow Windows, light, dark), accent colour (Hoard blue by default, Windows accent, or a dashboard colour), and window backdrop for the light theme (Mica and Acrylic need
   Windows 11).
 - **Sync** — how often the background service refreshes (minimum 15 minutes, default 240), how many days of
   history a new institution's first sync requests, and whether pending transactions are downloaded (off by default).

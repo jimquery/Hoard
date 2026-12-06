@@ -99,7 +99,7 @@ public sealed class UiSettings
 {
     /// <summary>"System", "Light" or "Dark".</summary>
     public string Theme { get; set; } = "System";
-    /// <summary>Accent color as #RRGGBB, or null to follow the Windows accent color.</summary>
+    /// <summary>Accent color as #RRGGBB; null = Hoard blue (the dashboards' accent); "windows" = follow the Windows accent color.</summary>
     public string? AccentColor { get; set; }
     /// <summary>"Mica", "Acrylic" or "None".</summary>
     public string Backdrop { get; set; } = "Mica";

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<defs><linearGradient id="nv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A4870"/><stop offset="1" stop-color="#202B48"/></linearGradient>
+<linearGradient id="nv2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4A5A86"/><stop offset="1" stop-color="#2E3B5E"/></linearGradient>
+<linearGradient id="au" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD25A"/><stop offset="1" stop-color="#F29A0C"/></linearGradient>
+<linearGradient id="au2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE38F"/><stop offset="1" stop-color="#F7B731"/></linearGradient>
+<linearGradient id="bl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4A97FF"/><stop offset="1" stop-color="#1F5FD6"/></linearGradient>
+<linearGradient id="gr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4FCB62"/><stop offset="1" stop-color="#1F9A3B"/></linearGradient>
+<linearGradient id="rd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF5E52"/><stop offset="1" stop-color="#D3261D"/></linearGradient></defs>
+<g shape-rendering="crispEdges"><path d="M1 0L15 0L15 1L16 1L16 15L15 15L15 16L1 16L1 15L0 15L0 1L1 1Z" fill="#FFD873"/><path d="M2 1L14 1L14 2L15 2L15 14L14 14L14 15L2 15L2 14L1 14L1 2L2 2Z" fill="#FFC23D"/><rect x="2" y="2" width="12" height="1" rx="0" fill="#FFE7A0" opacity="1"/><rect x="2" y="13" width="12" height="1" rx="0" fill="#E8900A" opacity="1"/><rect x="4" y="4" width="3" height="8" rx="0" fill="#1E2842" opacity="1"/><rect x="9" y="4" width="3" height="8" rx="0" fill="#1E2842" opacity="1"/><rect x="7" y="7" width="2" height="2" rx="0" fill="#1E2842" opacity="1"/></g>
+</svg>

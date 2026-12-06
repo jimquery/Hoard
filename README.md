@@ -1,34 +1,47 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/hoard-logo-dark.png">
+    <img src="docs/images/hoard-logo-light.png" width="320" alt="Hoard">
+  </picture>
+</p>
+
 # Hoard
 
 A personal financial aggregator for Windows, in the spirit of Mint or Rocket Money, with one difference that
 matters: **everything stays on your PC.** Hoard downloads your accounts and transactions into a MySQL database on
 your own machine, categorizes them with rules you control, and turns them into net-worth, spending and
 subscription reports. There is no cloud account and no telemetry; the only outbound requests are to the data
-providers you connect (and, only if you turn it on, to Anthropic for the AI Advisor).
+providers you connect, to GitHub to check for Hoard updates (which can be turned off), and, only if you turn them on,
+to Anthropic for the AI Advisor and to your own mail server for the weekly email.
 
-<p align="center"><img src="docs/icon/hoard-source.png" width="160" alt="Hoard icon"></p>
+<p align="center"><img src="docs/images/dashboard.png" alt="The Hoard dashboard, showing the sample data Hoard generates for demonstrations"></p>
+<p align="center"><sub>The dashboard, on generated sample data.</sub></p>
 
 ## Features
 
 | | |
 |---|---|
-| **Bank & brokerage sync** | Accounts, balances and transactions through [SimpleFIN Bridge](https://bridge.simplefin.org/) or [Plaid](https://plaid.com/); incremental, duplicate-free, refreshed every four hours by a Windows service. Bank passwords never enter Hoard. A Plaid bank can take over accounts Hoard already has from SimpleFIN, keeping their history. |
+| **Dashboard** | One page of the most useful charts — net worth over time and allocation, income vs. expenses, spending by category, net worth by person and by bank, top merchants, a daily spending calendar, accounts and largest purchases — filtered by person, bank, institution and date range. Click through to the transactions or the full report. |
+| **Bank & brokerage sync** | Accounts, balances and transactions through [SimpleFIN Bridge](https://bridge.simplefin.org/) or [Plaid](https://plaid.com/); incremental, duplicate-free, refreshed every four hours by a Windows service and once a day by the app. Bank passwords never enter Hoard. A Plaid bank can take over accounts Hoard already has from SimpleFIN, keeping their history. |
 | **Real estate** | Properties valued automatically by [RentCast](https://www.rentcast.io/) (free plan) or by a figure you enter, with a value history, counted in net worth. |
 | **CSV import** | Years of history from an Empower export, mapped to your accounts and categories, de-duplicated against the bank feed, safe to re-import. |
 | **Categories & rules** | A two-level category tree, ~200 built-in rules plus your own (contains / starts-with / exact / regex, amount and account scopes), learn-from-edit, and manual choices that rules never override. |
 | **Duplicate-account merge** | A bank reconnected at SimpleFIN re-issues account ids; Hoard flags the second copies and merges them into the originals, history and settings intact. |
 | **Budgeting** | Monthly targets by category group with forecasts from the last 12 months (robust to one-off spikes, following steady trends), a likely range, month-end projections and on-track / at-risk / over status; target history so past months are judged against the target of the time. |
-| **Reports** | Interactive, theme-aware charts with drill-down: net worth over time (zoom and pan, stacked by account type, with estimated history), income vs. expenses with savings rate, spending by group and category with prior-year comparison, **budget vs. actual**, balances by type, college-savings projections per child, and a **Subscriptions** report that finds recurring charges and what they cost per year. Click through from a chart to the transactions behind it. |
+| **Reports** | Interactive dashboards drawn with [Apache ECharts](https://echarts.apache.org/): net worth over time (zoom and pan, stacked by account type, with estimated history, allocation donut and treemap), cash flow with savings rate, a cross-filtering **Spending** explorer (click a month, category, merchant, account or day and every other chart follows), **budget vs. actual** with a heatmap, balances, college-savings projections per child, and a **Subscriptions** report that finds recurring charges and what they cost per year. Click through from a chart to the transactions behind it. |
+| **Duplicates** | Mark a transaction as a duplicate and it is kept but left out of every report; a **Possible duplicates** report finds likely copies for you. |
+| **Weekly spending email** | The last seven days against recent weeks, with Claude's analysis (optional), emailed on a schedule over your own SMTP account. |
 | **AI Advisor** (opt-in) | Ask Claude for a financial check-up, spending cuts, budget and subscription reviews, or net-worth advice. Claude reads your figures through Hoard's local tools and answers with specific, costed recommendations. Off until you enable it with your own Anthropic API key. |
-| **Household** | Members with dates of birth, account owners, an owner filter on the dashboard. |
-| **Shell** | Fluent (WPF-UI) desktop app with light/dark themes and your Windows accent colour; a demo database you can create in one click. |
+| **Household** | Members with dates of birth and account owners; the dashboard filters by person. |
+| **Shell** | Fluent (WPF-UI) desktop app with light and dark themes (dark matches the dashboards), Hoard blue or your own accent colour, a logo and icons that switch with the theme, automatic updates from GitHub, and a demo database you can create in one click. |
 | **Security** | Provider keys sealed with AES-256-GCM under a DPAPI-protected data key; a least-privilege MySQL user with a generated password; a private MySQL server on its own port. |
 
 ## Install
 
 Download `Hoard-<version>-x64.msi` from the [Releases](../../releases) page and run it. The installer is
 self-contained — .NET 8 runtime, desktop app, sync service and a private copy of MySQL Community Server — so a
-clean Windows machine needs nothing installed first and no internet connection during setup. SmartScreen will warn
+clean Windows machine needs nothing installed first and no internet connection during setup. The Dashboard and Reports
+use the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 already include. SmartScreen will warn
 that the publisher is unknown (the MSI is not code-signed); choose *More info → Run anyway*.
 
 After installing, the only accounts you need are with the two data providers:
@@ -38,7 +51,8 @@ After installing, the only accounts you need are with the two data providers:
 2. **RentCast** (free Developer plan), only if you want automatic home valuations — *Accounts › Real estate ›
    RentCast API key…*.
 
-Upgrading is the same double-click; your data and settings are kept. Full details, including uninstalling,
+From 3.2.0 on, Hoard installs new releases itself (Settings › Updates); otherwise upgrading is the same double-click.
+Your data and settings are kept. Full details, including uninstalling,
 repairing and the bring-your-own-database case: **[docs/INSTALL.md](docs/INSTALL.md)**.
 
 ## Documentation
@@ -62,7 +76,9 @@ Empower CSV ───────┘    (sync, dedupe,     └── Hoard.Servi
   today), the sync engine with its three-layer transaction de-duplication, the categorization engine, the CSV
   importer, the duplicate-account detector and merge, the report queries, and the subscription detector. Data
   access is Dapper over MySqlConnector with plain SQL migrations embedded in the assembly and applied at start-up.
-- **`Hoard.Desktop`** is the WPF-UI shell (MVVM via CommunityToolkit, charts by LiveCharts2).
+- **`Hoard.Desktop`** is the WPF-UI shell (MVVM via CommunityToolkit). The Dashboard and Reports are an ECharts web app
+  (`Reports/Web`) served from the install folder into a WebView2, with no network access; the few native charts use
+  LiveCharts2.
 - **`Hoard.Service`** hosts the same sync engine as a Windows service.
 - **`Hoard.Setup`** is the installer's worker and repair tool (`HoardSetup.exe install | uninstall | status …`).
 - **`installer/`** holds the WiX v5 sources and the build, patch and release scripts.
@@ -94,7 +110,7 @@ MSI; the first run then asks for a MySQL admin login once and creates the databa
 
 ```powershell
 dotnet build
-dotnet test                              # ~100 unit tests; no database needed
+dotnet test                              # ~180 unit tests; no database needed
 dotnet run --project src\Hoard.Desktop   # the desktop app
 .\installer\build-installer.ps1          # publish\Hoard-<version>-x64.msi
 .\installer\patch-installed.ps1          # copy only changed files into an existing install (elevated)

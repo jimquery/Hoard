@@ -88,6 +88,7 @@ public partial class App : Application
         services.AddSingleton<WeeklyReportViewModel>();
         services.AddSingleton<AppUpdater>();
         services.AddSingleton<DesktopScheduler>();
+        services.AddSingleton<Hoard.Desktop.Reports.ReportDashboardData>();
         services.AddSingleton<ReportsViewModel>();
         services.AddSingleton<DashboardViewModel>();
         services.AddSingleton<SettingsViewModel>();

@@ -5,7 +5,7 @@
         xmlns:views="clr-namespace:Hoard.Desktop.Views"
         Title="Hoard" Width="1360" Height="860" MinWidth="1000" MinHeight="620"
         WindowStartupLocation="CenterScreen"
-        Icon="pack://application:,,,/Assets/hoard.ico"
+        Icon="{DynamicResource BrandAppIcon}"
         ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica" WindowCornerPreference="Round"
         Loaded="OnLoaded">
   <ui:FluentWindow.InputBindings>
@@ -22,7 +22,7 @@
     <!-- Title bar -->
     <ui:TitleBar Grid.Row="0" Title="Hoard">
       <ui:TitleBar.Icon>
-        <ui:ImageIcon Source="pack://application:,,,/Assets/hoard-256.png" Width="22" Height="22"/>
+        <ui:ImageIcon Source="{DynamicResource BrandAppIconImage}" Width="22" Height="22" RenderOptions.BitmapScalingMode="HighQuality"/>
       </ui:TitleBar.Icon>
     </ui:TitleBar>
 
@@ -33,20 +33,27 @@
         <ColumnDefinition Width="*"/>
       </Grid.ColumnDefinitions>
 
-      <ListBox x:Name="Rail" Grid.Column="0" Width="224" Margin="12,6,4,8" Background="Transparent" BorderThickness="0"
+      <DockPanel Grid.Column="0" Width="256" Margin="12,0,4,8">
+      <!-- The brand lockup above the menu; light and dark versions switch with the theme (BrandAssets). -->
+      <Image DockPanel.Dock="Top" Source="{DynamicResource BrandLogo}" Height="68" HorizontalAlignment="Left" Margin="4,4,0,14"
+             RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Hoard"/>
+      <ListBox x:Name="Rail" Background="Transparent" BorderThickness="0"
                SelectionChanged="OnRailChanged" SelectedIndex="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
         <ListBox.Resources>
           <!-- Raised button look: soft gradient face, hairline highlight along the top, drop shadow underneath.
                The selected page is "pressed in": accent gradient, no shadow, nudged down a pixel. -->
-          <Style x:Key="RailIcon" TargetType="ui:SymbolIcon">
-            <Setter Property="FontSize" Value="22"/>
-            <Setter Property="Margin" Value="0,0,12,0"/>
+          <!-- The brand kit's full-color icons (light or dark version with the theme; they read on the accent face too). -->
+          <Style x:Key="RailIcon" TargetType="Image">
+            <Setter Property="Width" Value="34"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Margin" Value="0,0,14,0"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="RenderOptions.BitmapScalingMode" Value="HighQuality"/>
           </Style>
         </ListBox.Resources>
         <ListBox.ItemContainerStyle>
           <Style TargetType="ListBoxItem">
-            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontSize" Value="18"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
             <Setter Property="Margin" Value="0,5"/>
@@ -67,7 +74,7 @@
                       <Border.Effect>
                         <DropShadowEffect BlurRadius="8" ShadowDepth="2.5" Direction="270" Opacity="0.28" Color="Black"/>
                       </Border.Effect>
-                      <Border Height="1" VerticalAlignment="Top" Margin="1,0" CornerRadius="10,10,0,0" Background="#80FFFFFF"/>
+                      <Border Height="1" VerticalAlignment="Top" Margin="1,0" CornerRadius="10,10,0,0" Background="#40FFFFFF"/>
                     </Border>
                     <!-- Hover: a light wash over the face. -->
                     <Border x:Name="Hover" CornerRadius="10" Background="#22FFFFFF" Visibility="Collapsed"/>
@@ -80,9 +87,13 @@
                           <GradientStop Color="{DynamicResource SystemAccentColorPrimary}" Offset="1"/>
                         </LinearGradientBrush>
                       </Border.Background>
+                      <!-- A soft glow in the accent color, like the dashboards' selected buttons. -->
+                      <Border.Effect>
+                        <DropShadowEffect BlurRadius="16" ShadowDepth="0" Opacity="0.55" Color="{DynamicResource SystemAccentColorPrimary}"/>
+                      </Border.Effect>
                       <Border Height="1" VerticalAlignment="Top" Margin="1,0" CornerRadius="10,10,0,0" Background="#40FFFFFF"/>
                     </Border>
-                    <ContentPresenter x:Name="Content" Margin="16,12" VerticalAlignment="Center"/>
+                    <ContentPresenter x:Name="Content" Margin="14,10" VerticalAlignment="Center"/>
                   </Grid>
                   <ControlTemplate.Triggers>
                     <Trigger Property="IsMouseOver" Value="True">
@@ -92,7 +103,7 @@
                       <Setter TargetName="Face" Property="Visibility" Value="Hidden"/>
                       <Setter TargetName="Hover" Property="Visibility" Value="Collapsed"/>
                       <Setter TargetName="Pressed" Property="Visibility" Value="Visible"/>
-                      <Setter TargetName="Content" Property="Margin" Value="16,13,16,11"/>
+                      <Setter TargetName="Content" Property="Margin" Value="14,11,14,9"/>
                       <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}"/>
                     </Trigger>
                   </ControlTemplate.Triggers>
@@ -102,30 +113,31 @@
           </Style>
         </ListBox.ItemContainerStyle>
         <ListBoxItem Tag="Dashboard">
-          <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="Home24" Style="{StaticResource RailIcon}"/><TextBlock Text="Dashboard" VerticalAlignment="Center"/></StackPanel>
+          <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource BrandNavDashboard}" Style="{StaticResource RailIcon}"/><TextBlock Text="Dashboard" VerticalAlignment="Center"/></StackPanel>
         </ListBoxItem>
         <ListBoxItem Tag="Institutions">
-          <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="BuildingBank24" Style="{StaticResource RailIcon}"/><TextBlock Text="Institutions" VerticalAlignment="Center"/></StackPanel>
+          <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource BrandNavInstitutions}" Style="{StaticResource RailIcon}"/><TextBlock Text="Institutions" VerticalAlignment="Center"/></StackPanel>
         </ListBoxItem>
         <ListBoxItem Tag="Accounts">
-          <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="Wallet24" Style="{StaticResource RailIcon}"/><TextBlock Text="Accounts" VerticalAlignment="Center"/></StackPanel>
+          <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource BrandNavAccounts}" Style="{StaticResource RailIcon}"/><TextBlock Text="Accounts" VerticalAlignment="Center"/></StackPanel>
         </ListBoxItem>
         <ListBoxItem Tag="Transactions">
-          <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="Receipt24" Style="{StaticResource RailIcon}"/><TextBlock Text="Transactions" VerticalAlignment="Center"/></StackPanel>
+          <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource BrandNavTransactions}" Style="{StaticResource RailIcon}"/><TextBlock Text="Transactions" VerticalAlignment="Center"/></StackPanel>
         </ListBoxItem>
         <ListBoxItem Tag="Budget">
-          <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="Savings24" Style="{StaticResource RailIcon}"/><TextBlock Text="Budget" VerticalAlignment="Center"/></StackPanel>
+          <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource BrandNavBudget}" Style="{StaticResource RailIcon}"/><TextBlock Text="Budget" VerticalAlignment="Center"/></StackPanel>
         </ListBoxItem>
         <ListBoxItem Tag="Reports">
-          <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="DataTrending24" Style="{StaticResource RailIcon}"/><TextBlock Text="Reports" VerticalAlignment="Center"/></StackPanel>
+          <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource BrandNavReports}" Style="{StaticResource RailIcon}"/><TextBlock Text="Reports" VerticalAlignment="Center"/></StackPanel>
         </ListBoxItem>
         <ListBoxItem Tag="Advisor">
-          <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="Sparkle24" Style="{StaticResource RailIcon}"/><TextBlock Text="AI Advisor" VerticalAlignment="Center"/></StackPanel>
+          <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource BrandNavAdvisor}" Style="{StaticResource RailIcon}"/><TextBlock Text="AI Advisor" VerticalAlignment="Center"/></StackPanel>
         </ListBoxItem>
         <ListBoxItem Tag="Settings">
-          <StackPanel Orientation="Horizontal"><ui:SymbolIcon Symbol="Settings24" Style="{StaticResource RailIcon}"/><TextBlock Text="Settings" VerticalAlignment="Center"/></StackPanel>
+          <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource BrandNavSettings}" Style="{StaticResource RailIcon}"/><TextBlock Text="Settings" VerticalAlignment="Center"/></StackPanel>
         </ListBoxItem>
       </ListBox>
+      </DockPanel>
 
       <Border Grid.Column="1" Margin="4,4,8,8" CornerRadius="8"
               Background="{DynamicResource LayerFillColorDefaultBrush}"

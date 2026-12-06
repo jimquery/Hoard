@@ -194,6 +194,13 @@ public sealed partial class MainViewModel : ObservableObject
         Budget.OpenReport = () => { Reports.SelectedReportIndex = ReportsViewModel.BudgetTab; CurrentPage = AppPage.Reports; };
         Budget.TargetsChanged += () => ReportsNeedRefresh = true;
         Dashboard = dashboard;
+        Dashboard.ShowTransactions = ShowTransactionsAsync;
+        Dashboard.OpenReport = page =>
+        {
+            var tab = Array.IndexOf(ReportsViewModel.DashboardPages, page);
+            if (tab >= 0) Reports.SelectedReportIndex = tab;
+            CurrentPage = AppPage.Reports;
+        };
         Settings = settings;
         _institutions = institutions;
         _accounts = accounts;

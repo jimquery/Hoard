@@ -26,7 +26,9 @@ Hoard.sln
 │  ├─ Import/              CsvTransactionParser, EmpowerDefaults, TransactionImportService (CSV history import)
 │  ├─ Sync/                SyncService (orchestration), InstitutionService, TransactionFingerprint
 │  └─ Configuration/       HoardSettings + SettingsStore (%ProgramData%\Hoard\hoard.json)
-├─ src/Hoard.Desktop       WPF + WPF-UI (Fluent) shell, MVVM via CommunityToolkit.Mvvm; pages as UserControls behind a menu bar + rail
+├─ src/Hoard.Desktop       WPF + WPF-UI (Fluent) shell, MVVM via CommunityToolkit.Mvvm; pages as UserControls behind a rail
+│  ├─ Reports/Web/         the ECharts Dashboard and Reports web app, shown in a WebView2 (section 5m)
+│  └─ Assets/Brand/        the brand kit's logo, app icon and rail icons, dark and light (section 5c)
 ├─ src/Hoard.Service       .NET Worker Service hosted as a Windows Service; PeriodicTimer → SyncService.SyncAllAsync
 ├─ src/Hoard.Setup         HoardSetup.exe — the installer's worker and the repair tool (section 9)
 ├─ installer/              WiX v5 sources (Package.wxs, License.rtf) and build-installer.ps1
@@ -117,14 +119,14 @@ Filter/paging query (`TransactionFilter`) supports account/institution, date ran
 
 ## 5b. Reporting (v0.3)
 
-No new tables. `ReportRepository` runs read-only aggregations (pending transactions and hidden accounts excluded; Transfer-kind categories never count as income or spending; uncategorized rows count by sign and are reported separately). `BalanceReconstructor` turns sparse `balance_snapshots` plus per-day transaction totals into a daily balance series: forward from the latest snapshot on/before a day, backward from the earliest snapshot after it; only exact snapshot days are "observed". `ReportingService.NetWorthAsync` aggregates per account type and reports `ReliableFrom` (the date from which every account has data) so the UI can default to trustworthy history. Charts are LiveCharts2 (`LiveChartsCore.SkiaSharpView.WPF` 2.0.5) with a fixed categorical palette assigned per entity; more than eight series fold into "Other".
+No new tables. `ReportRepository` runs read-only aggregations (pending transactions and hidden accounts excluded; Transfer-kind categories never count as income or spending; uncategorized rows count by sign and are reported separately). `BalanceReconstructor` turns sparse `balance_snapshots` plus per-day transaction totals into a daily balance series: forward from the latest snapshot on/before a day, backward from the earliest snapshot after it; only exact snapshot days are "observed". `ReportingService.NetWorthAsync` aggregates per account type and reports `ReliableFrom` (the date from which every account has data) so the UI can default to trustworthy history. The Weekly spending panel charts with LiveCharts2 (`LiveChartsCore.SkiaSharpView.WPF` 2.0.5); the Reports tabs and the Dashboard page became ECharts dashboards in v4.0.0 (§5m).
 
 ## 5c. Account customization & UI shell (v0.4, migration 0003)
 
 - `accounts.display_name` (user override; every query returns `COALESCE(NULLIF(display_name,''), name)` as the effective name), `accounts.exclude_from_net_worth` (kept in lists, removed from every net-worth total/series/snapshot query), `account_categories.color`.
 - Account types are fully user-managed (`IAccountRepository` Insert/Update/Delete/Reorder/Count); deleting a type sets its accounts to untyped via FK.
 - `ReportingService.BalancesByTypeAsync` powers both the dashboard and the "Balances by account type" report; `TypeBalanceGroup.Total` ignores excluded accounts.
-- Desktop shell: `Wpf.Ui.Controls.FluentWindow` + `TitleBar`, a `ListBox` rail (no menu bar since the v2.0.0 shell clean-up: each page carries its own commands; the rail's `ListBoxItem` template draws raised gradient buttons with a `DropShadowEffect` and a pressed-in accent face for the selected page; F5 / Ctrl+R are `InputBindings`), and page `UserControl`s toggled by `MainViewModel.CurrentPage` (`AppPage`: Dashboard, Institutions, Accounts, Transactions, Reports, Settings). `InstitutionsView` shares `MainViewModel` with Accounts and Transactions and owns the Add/Rename/Remove/Sync dialogs. `ThemeService` applies `Ui.Theme` / `Ui.AccentColor` / `Ui.Backdrop` from `hoard.json` through `ApplicationThemeManager` / `ApplicationAccentColorManager` and raises `Changed` so chart view models re-paint (`ChartTheme` supplies light/dark ink, grid and palette steps). Dashboard and Reports reload lazily when data changed (`MarkDataChanged`).
+- Desktop shell: `Wpf.Ui.Controls.FluentWindow` + `TitleBar`, a `ListBox` rail (no menu bar since the v2.0.0 shell clean-up: each page carries its own commands; the rail's `ListBoxItem` template draws raised gradient buttons with a `DropShadowEffect` and a pressed-in accent face for the selected page; F5 / Ctrl+R are `InputBindings`), and page `UserControl`s toggled by `MainViewModel.CurrentPage` (`AppPage`: Dashboard, Institutions, Accounts, Transactions, Budget, Reports, Advisor, Settings). The rail is 256 px wide under the 68 px brand lockup, with 34 px full-colour icons and 18 px labels. `InstitutionsView` shares `MainViewModel` with Accounts and Transactions and owns the Add/Rename/Remove/Sync dialogs. `ThemeService` applies `Ui.Theme` / `Ui.AccentColor` / `Ui.Backdrop` from `hoard.json` through `ApplicationThemeManager` / `ApplicationAccentColorManager` and raises `Changed` so chart view models re-paint (`ChartTheme` supplies light/dark ink, grid and palette steps). Dark is Hoard's own palette (`NeonTheme`, v4.0.0): the dashboards' colors written over WPF-UI's dark keys (both the Color and its Brush, since WPF-UI brushes take colors by StaticResource) directly in `Application.Resources`, removed again for light. In dark the accent shades, primary-button and on-accent text keys are recomputed at full strength (WPF-UI pastelizes accents on dark), and every `FluentWindow` gets a solid `ApplicationBackgroundBrush` over its backdrop (set from a class Loaded handler, undone for light; `WindowBackdropType` is never changed at run time, because WPF-UI rebuilds the window chrome when it changes and that throws while a window loads). `BrandAssets` sets the brand-kit images (`Brand*` resource keys: logo, window icon, and the kit's full-color icons for the rail) from `Assets/Brand/dark` or `light` on every theme change. `Ui.AccentColor` null now means Hoard blue `#1D7BFF`; `"windows"` follows the system accent; old preset hexes map to the brighter presets on load. Dashboard and Reports reload lazily when data changed (`MarkDataChanged`).
 
 ## 5d. Household & college savings (v0.5, migration 0004)
 
@@ -179,7 +181,47 @@ Desktop: `MainViewModel.PossibleDuplicateCount` (from `AccountSummary.PossibleDu
 
 ## 5l. Subscriptions report (v2.0.0)
 
-`IReportRepository.ListSpendingTransactionsAsync(fromUtc)` returns money-out rows from spending-report accounts (same scope as the other spending reports; pending, hidden, Transfer- and Income-kind rows excluded). `SubscriptionDetector.Detect(rows, asOf, options)` is pure: group by `MerchantKey.Extract` → greedy amount clustering on the sorted magnitudes (a charge joins while within max(12 %, $1) of the cluster median) → one charge per day → gaps between charges; the median gap picks the cadence (monthly 30.44 ± 6 d, quarterly 91.31 ± 12, yearly 365.25 ± 20) and ≥ 75 % of gaps must be that period or a whole multiple of it (skipped cycles); minimum 3 / 3 / 2 charges. Runs of one vendor on one cadence that follow each other a period apart are merged (price change), keeping every charge and the later price. `AnnualCost = latest × 12/4/1`; `IsActive` = last charge within 1.75 periods of `asOf`. `ReportingService.SubscriptionsAsync(months = 36)` wraps it in a `SubscriptionReport`. The Reports tab draws one `RowSeries` per vendor (lapsed ones translucent) and a grid of charges; nothing is persisted, and there is no ignore list yet — a vendor the user does not consider a subscription simply shows up (rent, utilities), which is why the category column is there.
+`IReportRepository.ListSpendingTransactionsAsync(fromUtc)` returns money-out rows from spending-report accounts (same scope as the other spending reports; pending, hidden, Transfer- and Income-kind rows excluded). `SubscriptionDetector.Detect(rows, asOf, options)` is pure: group by `MerchantKey.Extract` → greedy amount clustering on the sorted magnitudes (a charge joins while within max(12 %, $1) of the cluster median) → one charge per day → gaps between charges; the median gap picks the cadence (monthly 30.44 ± 6 d, quarterly 91.31 ± 12, yearly 365.25 ± 20) and ≥ 75 % of gaps must be that period or a whole multiple of it (skipped cycles); minimum 3 / 3 / 2 charges. Runs of one vendor on one cadence that follow each other a period apart are merged (price change), keeping every charge and the later price. `AnnualCost = latest × 12/4/1`; `IsActive` = last charge within 1.75 periods of `asOf`. `ReportingService.SubscriptionsAsync(months = 36)` wraps it in a `SubscriptionReport`. The Reports tab drew one LiveCharts `RowSeries` per vendor (lapsed ones translucent) and a grid of charges; since the ECharts dashboards (5m) it is a vendor bar chart and a charge timeline; nothing is persisted, and there is no ignore list yet — a vendor the user does not consider a subscription simply shows up (rent, utilities), which is why the category column is there.
+
+## 5m. ECharts dashboards (v4.0.0)
+
+The seven analysis reports on the Reports page are one web app, `src/Hoard.Desktop/Reports/Web/` (`index.html`,
+`dashboard.js`, `dashboard.css`, Apache ECharts 5.6 as `echarts.min.js`, Apache-2.0, licence alongside). The files are
+copied to the output folder (`None Update="Reports\Web\**"`) and so are harvested into the MSI with the rest of
+`Desktop\`. `ReportsView` hosts one `Microsoft.Web.WebView2` control, created the first time the page becomes visible,
+with its profile in `%LOCALAPPDATA%\Hoard\WebView2` (the install folder is read-only). The folder is mapped to the
+virtual host `https://hoard.reports/`. Navigation away from that host is cancelled (http/https links open in the default
+browser), the page's CSP forbids network connections, and messages are accepted only from that host. Dev tools,
+context menus and browser accelerator keys are on only with a debugger attached.
+
+The tab strip stays WPF: `ReportsViewModel.SelectedReportIndex` 0–6 shows the WebView2 and tells the page which
+dashboard to draw. 7 and 8 show the native Possible duplicates and Weekly spending panels. Messages are JSON over
+`chrome.webview`:
+- page → host: `ready`; `get {page, args}` (one reply `{id, ok, data | error}`); `openTransactions {categoryId, from, to}`
+  (`MainViewModel.ShowTransactionsAsync`); `setPlanned {accountId, value}`; `navigate {page}` (switch tabs, e.g. Cash
+  flow → Spending for a month); `error` (script errors go to desktop-error.log).
+- host → page: `init {page, theme, locale, currency, today}`, `show {page}`, `theme {dark, accent}`, `refresh` (data
+  changed: the page drops its cache and redraws).
+
+`ReportDashboardData` builds each page's data from `ReportingService`, `BudgetService` and `IReportRepository`, so the
+dashboards follow the same rules as everything else (pending, duplicate and hidden-account rows excluded, transfers
+never income or spending, spending-report account types only). The page does all slicing itself. The Spending explorer
+receives one row per spending transaction for the range (`ListSpendingActivityAsync`, which now also returns
+`category_id` and `group_id`) plus the same months a year earlier by group, and cross-filters in the browser: each chart
+applies every filter except its own dimension. Opened in a normal browser (no `chrome.webview`), the page loads
+`demo.js` and runs on generated data: serve the folder over http (the CSP blocks `file:`) and open
+`index.html#spending` (`?light` for the light theme) to work on the design.
+
+The **Dashboard** page is the same web app on its own page, `home`. The WebView2 setup lives in
+`Controls/WebDashboardHost`, used by both `ReportsView` and `DashboardView`; its DataContext is an `IWebDashboardBridge`
+(`ReportsViewModel`, `DashboardViewModel`), and `Reports/WebDashboard` holds the shared init and theme messages. The page
+sends `get home {from, to, people, banks, institutions}` (months; names, empty = any). `ReportDashboardData.HomeAsync`
+turns the names into account ids and returns every account (for the filter lists, with start and end balances of the
+range), net worth over the range for those accounts (`ReportingService.NetWorthAsync(…, accountIds)`, thinned to at
+most 400 points), monthly income and expenses per account (`MonthlyIncomeExpenseByAccountAsync`, summed), and their
+spending rows (`ListSpendingActivityAsync`, which now carries `account_id`). The filters are saved in the WebView2
+profile's localStorage (`hoard.home.v1`). `navigate {page}` from the dashboard opens that Reports tab
+(`DashboardViewModel.OpenReport`).
 
 ## 6. Transaction de-duplication
 
@@ -218,7 +260,7 @@ Desktop: `MainViewModel.PossibleDuplicateCount` (from `AccountSummary.PossibleDu
 - ~~Installer that installs the service and registers the Event Log source~~ — **done in v1.1.0** (section 9).
 - Named-pipe channel so the desktop app can show "syncing now" and trigger an immediate refresh from the service.
 - Retry with back-off on transient provider errors; alert in the UI when an institution needs re-authentication at the Bridge.
-- Installer polish: code signing (the MSI is unsigned, so SmartScreen warns) and a Repair that stops the services before replacing files instead of prompting for a reboot. ~~An application icon~~ — done in v2.0.0 (`Assets/hoard.ico`, cut from the rendered `docs/icon/hoard-source.png`; `ApplicationIcon` in the csproj, `Icon` on the main and setup windows, `ui:ImageIcon` in the title bar, WiX `Icon`/`ARPPRODUCTICON`/shortcut `Icon`).
+- Installer polish: code signing (the MSI is unsigned, so SmartScreen warns) and a Repair that stops the services before replacing files instead of prompting for a reboot. ~~An application icon~~ — done in v2.0.0; since 3.3 it comes from the brand kit: `Assets/hoard.ico` (the executable's and the installer's icon) is the dark kit's `hoard-app-icon`, and the in-app logo, window icons and rail icons are `Assets/Brand/dark|light`, published per theme by `Services/BrandAssets` (see Theme).
 
 **Phase 4 — Parity features.**
 - Additional providers: CSV/QFX/OFX file import (uses the fingerprint path), Plaid (if a developer account is obtained), manual accounts (real estate, vehicles) with user-entered balances.
@@ -231,6 +273,7 @@ Desktop: `MainViewModel.PossibleDuplicateCount` (from `AccountSummary.PossibleDu
 ## 8. Known limitations
 
 - WPF project is Windows-only; the desktop code is syntax-checked in the sandbox but the first full compile happens on the developer's PC (NuGet restore required). Since 2026-09-09 the sandbox has no .NET SDK or NuGet access at all, so *every* project now compiles first on the PC.
+- The Dashboard and Reports need the Edge WebView2 Runtime (in-box on Windows 10 and 11). Without it those pages show an install message; the rest of the app works.
 - The MSI is unsigned; SmartScreen shows "Windows protected your PC" until the user chooses *More info → Run anyway*.
 - SimpleFIN Bridge exposes whatever the underlying aggregator can see; some institutions provide balances only.
 - Time zones: `posted` is stored as UTC midnight of the provider's date; the fingerprint uses the UTC date.

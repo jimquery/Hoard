@@ -13,6 +13,7 @@
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />
     <PackageReference Include="LiveChartsCore.SkiaSharpView.WPF" Version="2.0.5" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
     <PackageReference Include="WPF-UI" Version="4.3.0" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
     <PackageReference Include="Microsoft.Extensions.Logging" Version="8.0.1" />
@@ -22,8 +23,13 @@
     <ProjectReference Include="..\Hoard.Core\Hoard.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Embedded so windows can reference them by pack URI; the .ico is also the executable's icon (above). -->
-    <Resource Include="Assets\hoard.ico" />
-    <Resource Include="Assets\hoard-256.png" />
+    <!-- The executable's icon (above; the dark kit's app icon, which has a light rim for dark taskbars). -->
+    <None Include="Assets\hoard.ico" />
+    <!-- The brand kit's logo and icons for each theme, embedded so BrandAssets can load them by pack URI. -->
+    <Resource Include="Assets\Brand\**\*.png;Assets\Brand\**\*.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The ECharts report dashboards: served to the Reports page's WebView2 from the install folder (https://hoard.reports/). -->
+    <None Update="Reports\Web\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
