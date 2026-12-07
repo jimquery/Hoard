@@ -17,7 +17,7 @@ during setup. The only accounts you need are with the data providers described i
 
 ## 1. Download
 
-Get `Hoard-<version>-x64.msi` from the **Releases** page of the GitHub repository. The file is about 100 MB because
+Get `Hoard-<version>-x64.msi` from the **Releases** page of the GitHub repository. The file is about 185 MB because
 it carries the .NET 8 runtime and a copy of MySQL Community Server.
 
 ## 2. Install
