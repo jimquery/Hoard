@@ -314,7 +314,10 @@ a `Contains` rule on the merchant key at priority 500 with `Origin = Ai` and sto
 rule (always for keys under four characters). `AutoApplyAsync(since)` runs at the end of `SyncService.SyncAllAsync`
 for transactions created by that sync only, applying suggestions that are high-confidence, "always" and rule-safe; it
 re-reads `hoard.json` each time because the Windows service loads settings once at start. Failures are logged and
-never fail the sync. Settings: `Categorization.AiAfterSync`, `Categorization.AiReviewedOnce`.
+never fail the sync. Settings: `Categorization.AiAfterSync`, `Categorization.AiReviewedOnce`, and the scope (`AiScope`):
+`AiInstitutionIds` (null = every bank), `AiAccountTypeIds` (account category ids, 0 = untyped; null = the types with
+`include_in_spending`) and `AiPurchasesOnly` (default true; amount < 0). The review window and `AutoApplyAsync` both
+resolve it with `ResolveScopeAsync`.
 
 ## 6. Transaction de-duplication
 

@@ -14,6 +14,35 @@
 
     <!-- Intro: counts, cost estimate, privacy, start -->
     <StackPanel Grid.Row="1" Margin="20,4,20,8" Visibility="{Binding IsIntro, Converter={StaticResource BoolToVis}}">
+      <Grid Margin="0,0,0,14">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="110"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <TextBlock Grid.Row="0" Text="Banks" FontWeight="SemiBold" Margin="0,6,0,0"/>
+        <ItemsControl Grid.Row="0" Grid.Column="1" ItemsSource="{Binding Banks}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate><CheckBox Content="{Binding Name}" IsChecked="{Binding IsChecked}" Margin="0,0,18,4"/></DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Grid.Row="1" Text="Account types" FontWeight="SemiBold" Margin="0,6,0,0"/>
+        <ItemsControl Grid.Row="1" Grid.Column="1" ItemsSource="{Binding AccountTypes}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate><CheckBox Content="{Binding Name}" IsChecked="{Binding IsChecked}" Margin="0,0,18,4"/></DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,4,0,0">
+          <CheckBox Content="Purchases only (money going out; skips income, refunds and incoming transfers)" IsChecked="{Binding PurchasesOnly}"/>
+          <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,0" Text="These filters are remembered, and automatic categorization after sync uses them too."/>
+        </StackPanel>
+      </Grid>
       <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" FontSize="15" Margin="0,0,0,8"/>
       <TextBlock Text="{Binding Estimate}" TextWrapping="Wrap" Margin="0,0,0,12"/>
       <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8"

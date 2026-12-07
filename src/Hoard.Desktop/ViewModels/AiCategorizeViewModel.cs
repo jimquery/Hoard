@@ -7,6 +7,14 @@ using Hoard.Core.Data;
 
 namespace Hoard.Desktop.ViewModels;
 
+/// <summary>A bank or account type that can be ticked in the window's filters.</summary>
+public sealed partial class AiFilterOption(long id, string name, bool isChecked) : ObservableObject
+{
+    public long Id { get; } = id;
+    public string Name { get; } = name;
+    [ObservableProperty] private bool _isChecked = isChecked;
+}
+
 /// <summary>One merchant's suggestion in the review list.</summary>
 public sealed partial class AiSuggestionItem : ObservableObject
 {
@@ -51,19 +59,33 @@ public sealed partial class AiCategorizeViewModel : ObservableObject
 {
     private readonly AiCategorizer _ai;
     private readonly ICategoryRepository _categories;
+    private readonly IAccountRepository _accounts;
+    private readonly IInstitutionRepository _institutions;
     private readonly HoardSettings _settings;
     private IReadOnlyList<MerchantGroup> _groups = [];
     private CancellationTokenSource? _cts;
+    private int _categoryCount;
+    private int _recount;
+    private bool _loaded;
 
-    public AiCategorizeViewModel(AiCategorizer ai, ICategoryRepository categories, HoardSettings settings)
+    public AiCategorizeViewModel(AiCategorizer ai, ICategoryRepository categories, IAccountRepository accounts, IInstitutionRepository institutions, HoardSettings settings)
     {
         _ai = ai;
         _categories = categories;
+        _accounts = accounts;
+        _institutions = institutions;
         _settings = settings;
         _autoAfterSync = settings.Categorization.AiAfterSync;
+        _purchasesOnly = settings.Categorization.AiPurchasesOnly;
     }
 
     public ObservableCollection<AiSuggestionItem> Items { get; } = new();
+    /// <summary>Banks with at least one account.</summary>
+    public ObservableCollection<AiFilterOption> Banks { get; } = new();
+    public ObservableCollection<AiFilterOption> AccountTypes { get; } = new();
+    [ObservableProperty] private bool _purchasesOnly;
+
+    partial void OnPurchasesOnlyChanged(bool value) => _ = RecountAsync();
     public ObservableCollection<CategoryOption> CategoryOptions { get; } = new();
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsIntro), nameof(IsRunning), nameof(IsReview), nameof(IsDone))] private Stage _step = Stage.Intro;
@@ -97,22 +119,24 @@ public sealed partial class AiCategorizeViewModel : ObservableObject
         {
             NotReadyReason = await _ai.NotReadyReasonAsync();
             var cats = await _categories.ListCategoriesAsync(includeHidden: false);
+            _categoryCount = cats.Count;
             CategoryOptions.Clear();
             foreach (var o in CategoryOption.Flatten(cats)) CategoryOptions.Add(o);
 
-            _groups = await _ai.GroupUncategorizedAsync();
-            var txCount = _groups.Sum(g => g.Count);
-            if (_groups.Count == 0)
-            {
-                Summary = "Every transaction has a category. Nothing to do.";
-                CanStart = false;
-                return;
-            }
-            Summary = $"{txCount:N0} uncategorized transaction(s) from {_groups.Count:N0} merchant(s). Claude is asked once per merchant, {AiCategorizer.BatchSize} merchants at a time.";
-            var (inTok, outTok) = AiCategorizer.EstimateTokens(_groups, cats.Count);
-            var dollars = (inTok * AdvisorViewModel.InputPrice + outTok * AdvisorViewModel.OutputPrice) / 1_000_000m;
-            Estimate = $"Estimated cost: about {Money(dollars)} with {_ai.Model}, billed to your Anthropic account.";
-            CanStart = NotReadyReason is null;
+            // Filters: every bank that has an account, every account type in use, ticked from the saved scope.
+            var scope = await _ai.ResolveScopeAsync(_settings.Categorization);
+            var accounts = await _accounts.ListSummariesAsync(includeHidden: true);
+            var names = (await _institutions.ListAsync()).ToDictionary(i => i.Id, i => i.Name);
+            Banks.Clear();
+            foreach (var id in accounts.Select(a => a.InstitutionId).Distinct().OrderBy(id => names.GetValueOrDefault(id, "")))
+                Banks.Add(Watch(new AiFilterOption(id, names.GetValueOrDefault(id, "Bank " + id), scope.InstitutionIds is null || scope.InstitutionIds.Contains(id))));
+            AccountTypes.Clear();
+            var used = accounts.Select(a => a.CategoryId ?? 0).ToHashSet();
+            foreach (var t in await _accounts.ListCategoriesAsync())
+                if (used.Contains(t.Id)) AccountTypes.Add(Watch(new AiFilterOption(t.Id, t.Name, scope.AccountTypeIds!.Contains(t.Id))));
+            if (used.Contains(0)) AccountTypes.Add(Watch(new AiFilterOption(0, "No type", scope.AccountTypeIds!.Contains(0))));
+            _loaded = true;
+            await RecountAsync();
         }
         catch (Exception ex)
         {
@@ -121,11 +145,64 @@ public sealed partial class AiCategorizeViewModel : ObservableObject
         }
     }
 
+    private AiFilterOption Watch(AiFilterOption o)
+    {
+        o.PropertyChanged += (_, _) => _ = RecountAsync();
+        return o;
+    }
+
+    /// <summary>The scope the ticked filters describe. Every bank ticked means "every bank", so banks added later are included.</summary>
+    private AiScope CurrentScope() => new(
+        Banks.All(b => b.IsChecked) ? null : Banks.Where(b => b.IsChecked).Select(b => b.Id).ToList(),
+        AccountTypes.Where(t => t.IsChecked).Select(t => t.Id).ToList(),
+        PurchasesOnly);
+
+    /// <summary>Re-counts what the filters cover; a newer recount (another tick) wins over a slower older one.</summary>
+    private async Task RecountAsync()
+    {
+        if (!_loaded || Step != Stage.Intro) return;
+        var mine = ++_recount;
+        Summary = "Counting uncategorized transactions…";
+        CanStart = false;
+        try
+        {
+            var groups = await _ai.GroupUncategorizedAsync(null, CurrentScope());
+            if (mine != _recount) return;
+            _groups = groups;
+            if (groups.Count == 0)
+            {
+                Summary = "No uncategorized transactions match these filters.";
+                Estimate = "";
+                return;
+            }
+            Summary = $"{groups.Sum(g => g.Count):N0} uncategorized transaction(s) from {groups.Count:N0} merchant(s) match. Claude is asked once per merchant, {AiCategorizer.BatchSize} merchants at a time.";
+            var (inTok, outTok) = AiCategorizer.EstimateTokens(groups, _categoryCount);
+            var dollars = (inTok * AdvisorViewModel.InputPrice + outTok * AdvisorViewModel.OutputPrice) / 1_000_000m;
+            Estimate = $"Estimated cost: about {Money(dollars)} with {_ai.Model}, billed to your Anthropic account.";
+            CanStart = NotReadyReason is null;
+        }
+        catch (Exception ex)
+        {
+            if (mine == _recount) Summary = "Could not read the transactions: " + ex.Message;
+        }
+    }
+
+    /// <summary>Remembers the filters; automatic categorization after sync uses the same ones.</summary>
+    private void SaveScope()
+    {
+        var scope = CurrentScope();
+        _settings.Categorization.AiInstitutionIds = scope.InstitutionIds?.ToList();
+        _settings.Categorization.AiAccountTypeIds = scope.AccountTypeIds!.ToList();
+        _settings.Categorization.AiPurchasesOnly = PurchasesOnly;
+    }
+
     private static string Money(decimal d) => d < 0.01m ? "under 1¢" : d < 1m ? $"{Math.Ceiling(d * 100)}¢" : d.ToString("C2");
 
     [RelayCommand(CanExecute = nameof(CanStart))]
     private async Task StartAsync()
     {
+        SaveScope();
+        SettingsStore.Save(_settings);
         Step = Stage.Running;
         Status = "";
         _cts = new CancellationTokenSource();
@@ -219,6 +296,7 @@ public sealed partial class AiCategorizeViewModel : ObservableObject
 
     private void SaveAutoChoice(bool reviewed)
     {
+        SaveScope();
         _settings.Categorization.AiAfterSync = AutoAfterSync;
         if (reviewed) _settings.Categorization.AiReviewedOnce = true;
         SettingsStore.Save(_settings);

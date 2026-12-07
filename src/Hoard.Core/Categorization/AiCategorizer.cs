@@ -51,6 +51,15 @@ public sealed record AiAcceptance(MerchantGroup Group, long CategoryId, bool Mak
 public sealed record AiApplyResult(int RulesCreated, int TransactionsCategorized);
 
 /// <summary>
+/// Which uncategorized transactions AI categorization considers: by bank (institution id), by account type (account
+/// category id, 0 = untyped) and direction. A null list means no filter on that dimension.
+/// </summary>
+public sealed record AiScope(IReadOnlyCollection<long>? InstitutionIds = null, IReadOnlyCollection<long>? AccountTypeIds = null, bool PurchasesOnly = false)
+{
+    public static readonly AiScope All = new();
+}
+
+/// <summary>
 /// AI categorization (v5.1): groups the transactions no rule (and no bank category) claimed by merchant, asks Claude to
 /// pick one of the household's categories for each merchant, and applies the suggestions the user accepts. A
 /// merchant that always means the same category becomes a rule (<see cref="RuleOrigin.Ai"/>, priority
@@ -133,11 +142,28 @@ public sealed partial class AiCategorizer
     }
 
     /// <summary>The uncategorized transactions (added since <paramref name="sinceUtc"/>, if given), one group per merchant, biggest first.</summary>
-    public async Task<IReadOnlyList<MerchantGroup>> GroupUncategorizedAsync(DateTime? sinceUtc = null, CancellationToken ct = default)
+    /// <summary>The saved scope; account types default to the ones counted as spending (Cash and Credit Card unless changed).</summary>
+    public async Task<AiScope> ResolveScopeAsync(CategorizationSettings s, CancellationToken ct = default)
     {
+        var types = s.AiAccountTypeIds ?? (await _accounts.ListCategoriesAsync(ct)).Where(c => c.IncludeInSpending).Select(c => c.Id).ToList();
+        return new AiScope(s.AiInstitutionIds, types, s.AiPurchasesOnly);
+    }
+
+    public async Task<IReadOnlyList<MerchantGroup>> GroupUncategorizedAsync(DateTime? sinceUtc = null, AiScope? scope = null, CancellationToken ct = default)
+    {
+        scope ??= AiScope.All;
         var candidates = await _transactions.ListForCategorizationAsync(includeRuleAssigned: false, includeImported: false, institutionId: null, ct);
-        var accountTypes = (await _accounts.ListSummariesAsync(includeHidden: true, ct)).ToDictionary(a => a.Id, a => a.CategoryName);
-        return Group(candidates.Where(c => c.CategorySource == CategorySource.None && (sinceUtc is null || c.CreatedAtUtc >= sinceUtc)), accountTypes);
+        var summaries = await _accounts.ListSummariesAsync(includeHidden: true, ct);
+        var accountTypes = summaries.ToDictionary(a => a.Id, a => a.CategoryName);
+        HashSet<long>? allowed = null;
+        if (scope.InstitutionIds is not null || scope.AccountTypeIds is not null)
+            allowed = summaries.Where(a => (scope.InstitutionIds is null || scope.InstitutionIds.Contains(a.InstitutionId))
+                                        && (scope.AccountTypeIds is null || scope.AccountTypeIds.Contains(a.CategoryId ?? 0)))
+                               .Select(a => a.Id).ToHashSet();
+        return Group(candidates.Where(c => c.CategorySource == CategorySource.None
+                                           && (sinceUtc is null || c.CreatedAtUtc >= sinceUtc)
+                                           && (allowed is null || allowed.Contains(c.AccountId))
+                                           && (!scope.PurchasesOnly || c.Amount < 0)), accountTypes);
     }
 
     public static IReadOnlyList<MerchantGroup> Group(IEnumerable<CategorizationCandidate> candidates, IReadOnlyDictionary<long, string?> accountTypes)
@@ -401,7 +427,7 @@ public sealed partial class AiCategorizer
         try { settings = _latestSettings(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { settings = _settings; }
         if (!settings.Categorization.AiAfterSync || await NotReadyReasonAsync(settings, ct) is not null) return null;
-        var groups = await GroupUncategorizedAsync(sinceUtc, ct);
+        var groups = await GroupUncategorizedAsync(sinceUtc, await ResolveScopeAsync(settings.Categorization, ct), ct);
         if (groups.Count == 0) return new AiApplyResult(0, 0);
         var plan = await SuggestAsync(settings, groups, null, ct);
         return await ApplyAsync(plan.Suggestions.Where(s => s.IsAutoApplicable).Select(s => new AiAcceptance(s.Group, s.CategoryId!.Value, MakeRule: true)), ct);

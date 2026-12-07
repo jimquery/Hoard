@@ -259,6 +259,41 @@ public sealed class AiCategorizerTests
     }
 
     [Fact]
+    public async Task Scope_filters_by_bank_account_type_and_direction()
+    {
+        _accounts.Categories.Add(new AccountCategory { Id = 1, Name = "Cash", IncludeInSpending = true });
+        _accounts.Categories.Add(new AccountCategory { Id = 2, Name = "Credit Card", IncludeInSpending = true });
+        _accounts.Categories.Add(new AccountCategory { Id = 3, Name = "Brokerage" });
+        _accounts.Items.Add(new Account { Id = 1, InstitutionId = 10, Name = "Checking", CategoryId = 1 });
+        _accounts.Items.Add(new Account { Id = 2, InstitutionId = 10, Name = "Card", CategoryId = 2 });
+        _accounts.Items.Add(new Account { Id = 3, InstitutionId = 20, Name = "Other card", CategoryId = 2 });
+        _accounts.Items.Add(new Account { Id = 4, InstitutionId = 10, Name = "Brokerage", CategoryId = 3 });
+        _accounts.Items.Add(new Account { Id = 5, InstitutionId = 10, Name = "Untyped" });
+        Add(1, "TARGET 1", account: 1);
+        Add(2, "AMAZON MKTP", account: 2);
+        Add(3, "BEST BUY", account: 3);
+        Add(4, "VANGUARD BUY", account: 4);
+        Add(5, "ETSY", account: 5);
+        Add(6, "ACME PAYROLL", 2000m, account: 1);
+
+        // Saved defaults: every bank, the spending account types, purchases only.
+        var scope = await Sut().ResolveScopeAsync(_settings.Categorization);
+        Assert.Null(scope.InstitutionIds);
+        Assert.Equal([1L, 2L], scope.AccountTypeIds!.Order());
+        Assert.True(scope.PurchasesOnly);
+        var keys = (await Sut().GroupUncategorizedAsync(null, scope)).Select(g => g.Key).Order().ToList();
+        Assert.Equal(["AMAZON MKTP", "BEST BUY", "TARGET"], keys);
+
+        // One bank, credit cards only.
+        keys = (await Sut().GroupUncategorizedAsync(null, new AiScope([10], [2], true))).Select(g => g.Key).ToList();
+        Assert.Equal(["AMAZON MKTP"], keys);
+
+        // Untyped accounts are "0"; money coming in is included when purchases-only is off.
+        keys = (await Sut().GroupUncategorizedAsync(null, new AiScope(null, [0, 1], false))).Select(g => g.Key).Order().ToList();
+        Assert.Equal(["ACME PAYROLL", "ETSY", "TARGET"], keys);
+    }
+
+    [Fact]
     public async Task Auto_mode_does_nothing_unless_turned_on_and_the_advisor_is_set_up()
     {
         Add(1, "SQ *BLUE BOTTLE 1");

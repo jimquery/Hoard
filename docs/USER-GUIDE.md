@@ -146,7 +146,10 @@ about 70 others; vague ones such as "superstores" are skipped) and Plaid is conf
 
 **Categorize with AI (since 5.1).** For whatever is still uncategorized, the **Categorize with AI** button asks
 Claude to suggest one of your categories for each merchant. It uses the AI Advisor's Anthropic key, so turn the
-Advisor on first and allow transaction detail. The window shows how many transactions and merchants are uncategorized
+Advisor on first and allow transaction detail. At the top, choose which **banks** and **account types** to look at
+and whether to include only **purchases** (money going out). By default that's every bank, the account types counted as
+spending (Cash and Credit Card unless you changed them under Account types), and purchases only. The filters are
+remembered, and automatic categorization after sync uses them too. The window shows how many transactions and merchants are uncategorized
 and an estimated cost, usually a few cents. After **Suggest categories** it lists one row per merchant with Claude's
 category, its confidence and a short reason. High-confidence rows are ticked. Change any category, untick what you
 don't want, and choose whether each merchant becomes a rule (ticked when Claude says the merchant always means the

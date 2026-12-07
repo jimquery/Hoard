@@ -1,5 +1,17 @@
 # Hoard changelog
 
+## 5.1.1 — 2026-12-06
+
+Filters for Categorize with AI. No database changes. Install `Hoard-5.1.1-x64.msi`, or let 3.2.0 or later install it
+automatically; it upgrades any earlier install in place.
+
+### Added
+- **Bank, account type and purchases-only filters** in the Categorize with AI window. By default it looks only at
+  purchases (money going out) in the account types counted as spending (Cash and Credit Card unless changed), from
+  every bank. The counts and cost estimate update as you tick. The filters are remembered, and automatic
+  categorization after sync uses them too, so brokerage and retirement activity is no longer sent to Claude unless you
+  include those types.
+
 ## 5.1.0 — 2026-12-06
 
 Fewer uncategorized transactions. Hoard now uses your bank's own category when no rule matches, and Claude can

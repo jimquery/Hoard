@@ -30,6 +30,12 @@ public sealed class CategorizationSettings
     public bool AiAfterSync { get; set; }
     /// <summary>The user has reviewed AI suggestions at least once; the review window then offers <see cref="AiAfterSync"/>.</summary>
     public bool AiReviewedOnce { get; set; }
+    /// <summary>Banks (institution ids) whose transactions AI categorization looks at; null = every bank.</summary>
+    public List<long>? AiInstitutionIds { get; set; }
+    /// <summary>Account types (account category ids, 0 = accounts without a type) it looks at; null = the types counted as spending (Cash, Credit Card by default).</summary>
+    public List<long>? AiAccountTypeIds { get; set; }
+    /// <summary>Only money going out (purchases): skips income, refunds and incoming transfers.</summary>
+    public bool AiPurchasesOnly { get; set; } = true;
 }
 
 /// <summary>Checking GitHub for new Hoard releases, and installing them, from the desktop app.</summary>
