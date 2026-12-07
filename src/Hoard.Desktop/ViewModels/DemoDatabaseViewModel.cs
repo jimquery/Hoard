@@ -43,7 +43,7 @@ public sealed partial class DemoDatabaseViewModel : ObservableObject
             var progress = new Progress<string>(p => Status = p);
             var summary = await DemoDatabaseBuilder.CreateAsync(_settings.Database, _appPassword, AdminUser.Trim(), AdminPassword, DemoName.Trim(), _protector, progress);
             Status = $"Created {DemoName}: {summary.Members} household members, {summary.Institutions} institutions, {summary.Accounts} accounts, " +
-                     $"{summary.Transactions:N0} transactions and {summary.Snapshots:N0} balance snapshots.";
+                     $"{summary.Transactions:N0} transactions, {summary.Snapshots:N0} balance snapshots and {summary.InvestmentTransactions:N0} investment transactions.";
             IsCreated = true;
         }
         catch (Exception ex) { Status = "Failed: " + ex.Message; }

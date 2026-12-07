@@ -94,6 +94,11 @@ public partial class App : Application
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<BudgetViewModel>();
         services.AddSingleton<AdvisorViewModel>();
+        services.AddSingleton<InvestmentsViewModel>();
+        services.AddSingleton<InvestmentSettingsViewModel>();
+        services.AddTransient<InvestmentAdvisorViewModel>();
+        services.AddTransient<HoldingsEditorViewModel>();
+        services.AddTransient<InvestmentImportViewModel>();
         services.AddSingleton<MainViewModel>();
         return services.BuildServiceProvider();
     }

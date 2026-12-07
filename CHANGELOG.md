@@ -1,5 +1,49 @@
 # Hoard changelog
 
+## 5.0.0 — 2026-12-06
+
+Investments. Hoard now downloads and analyzes what your brokerage, retirement, HSA and 529 accounts hold, and the AI
+advisor can write an investment plan from it. Adds database migration 0013, applied by the installer (or by Hoard at
+start-up). Install `Hoard-5.0.0-x64.msi`, or let 3.2.0 or later install it automatically; it upgrades any 2.x, 3.x or
+4.x install in place.
+
+### Added
+- **Investment data from Plaid.** Holdings, securities and up to 24 months of investment activity (buys, sells,
+  dividends, contributions, fees) download on every sync. New Plaid links ask for investment data automatically;
+  **Settings › Investments** asks for it, per institution, for connections made before Hoard 5 (Plaid Link opens in
+  update mode), and can turn it off again.
+- **Manual investment accounts and file import.** Add an account Plaid cannot reach and type its holdings, or import a
+  positions or activity CSV from your brokerage (Fidelity, Schwab, Vanguard, Empower and most others) for older history.
+- **Investments page** (piggy-bank icon): overview, holdings, performance against the S&P 500, income and fees,
+  allocation and targets, a Monte Carlo retirement projection, and saved plans. Value history is rebuilt from your
+  transactions and daily prices. Returns are shown money-weighted (what your contributions earned) and time-weighted
+  (comparable with the index). Also realized gains, estimated fund expenses, and concentration warnings.
+- **Target allocation and drift alerts.** Set targets by asset class (or take them from a plan); Hoard shows what to buy
+  or trim, in dollars, to get back on target and flags classes that drift past your threshold.
+- **Daily prices** from Yahoo Finance's free chart service (no key; only ticker symbols are sent), refreshed after each
+  sync or on request; Settings can turn them off.
+- **Investment advisor wizard.** Goals, a five-question risk profile and preferences (specific funds, funds you already
+  hold, your 401(k)'s fund list, index funds, ESG); Claude reviews your actual holdings and writes a plan with a target
+  allocation, dollar steps, fund choices with expense ratios and asset location. One click applies its targets.
+- **Dashboard and email.** An investments row on the Dashboard; a portfolio section in the weekly email and its AI
+  analysis.
+- The demo database includes investment portfolios with prices and two years of activity.
+
+### Changed
+- **AI Advisor** can read your portfolio, holdings, investment activity and retirement projection, and may now name
+  specific low-cost funds (ones you hold, ones your plan offers, or broad index funds), with expense ratios and reasons.
+  It still does not pick individual stocks or time the market unless asked, and notes once that it is not a licensed
+  financial adviser.
+- The Budget page's rail button uses the brand kit's goal (target) icon.
+
+### Fixed
+- Provider ids are now compared case-sensitively. Plaid ids differ only by case surprisingly often, and two such
+  transactions could be stored as one.
+- Plaid errors on Plaid's side (INTERNAL_SERVER_ERROR, rate limits) are retried twice. If they persist, the message
+  names the failing call and Plaid's request id, for Plaid support.
+- A brokerage or retirement login (LPL and the like) whose transaction download fails still syncs its accounts,
+  balances and holdings. Holdings are kept when the investment activity download fails.
+
 ## 4.0.0 — 2026-12-06
 
 A new look. The Dashboard and every report are now interactive ECharts dashboards, the dark theme matches them, and

@@ -26,10 +26,12 @@ public sealed class WeeklyReportService
     private readonly HoardSettings _settings;
     private readonly ILogger<WeeklyReportService> _log;
     private (DateTime Occurrence, WeeklySpendingReport Report)? _pending;
+    private readonly Investments.PortfolioService? _portfolio;
 
     public WeeklyReportService(IReportRepository reports, BudgetService budget, AdvisorService advisor, IEmailSender email,
-        HoardSettings settings, ILogger<WeeklyReportService> log)
+        HoardSettings settings, ILogger<WeeklyReportService> log, Investments.PortfolioService? portfolio = null)
     {
+        _portfolio = portfolio;
         _reports = reports;
         _budget = budget;
         _advisor = advisor;
@@ -52,7 +54,29 @@ public sealed class WeeklyReportService
         var report = WeeklyReportBuilder.Build(start, rows, budgetMonth);
         var income = await _budget.IncomeAsync(budgetMonth, BudgetService.DefaultIncomeAverageMonths, ct: ct);
         if (income.AverageIncome > 0) report.WeeklyIncome = Math.Round(income.AverageIncome * 12m / 52m, 2);
+        if (_portfolio is not null && _settings.Investments.IncludeInWeeklyEmail)
+        {
+            try { report.Investments = await BuildInvestmentsAsync(start, end, ct); }
+            catch (Exception ex) { _log.LogWarning(ex, "The weekly report's investments section could not be built."); }
+        }
         return report;
+    }
+
+    private async Task<WeeklyInvestments?> BuildInvestmentsAsync(DateOnly start, DateOnly endExclusive, CancellationToken ct)
+    {
+        var r = await _portfolio!.BuildAsync(start.AddDays(-1).AddYears(-1), ct);
+        if (r.IsEmpty || r.History.Count == 0) return null;
+        Investments.ValuePoint At(DateOnly d) => r.History.LastOrDefault(p => p.Date <= d) ?? r.History[0];
+        var before = At(start.AddDays(-1));
+        var last = At(endExclusive.AddDays(-1));
+        var alerts = r.Drift.Where(d => d.Alert)
+            .Select(d => $"{d.Name} is {d.CurrentPct:0.#}% against a {d.TargetPct:0.#}% target ({(d.ValueToTarget >= 0 ? "buy" : "trim")} about {Math.Abs(d.ValueToTarget):C0} to rebalance).")
+            .Concat(r.Concentration.Select(c => c.Reason)).ToList();
+        return new WeeklyInvestments
+        {
+            Value = last.Value, WeekChange = last.Value - before.Value, WeekContributions = last.NetContributions - before.NetContributions,
+            YearChange = r.ChangeYear, UnrealizedGain = r.UnrealizedGain, EquityShare = r.EquityShare, Alerts = alerts,
+        };
     }
 
     /// <summary>Fills <see cref="WeeklySpendingReport.AiAnalysis"/>, or <see cref="WeeklySpendingReport.AiNote"/> with the reason it could not.</summary>
@@ -177,6 +201,9 @@ public sealed class WeeklyReportService
                 ? new { month = b.Month.ToString("yyyy-MM"), day = b.DayOfMonth, days_in_month = b.DaysInMonth, target = b.Target, spent = b.Spent, projected = b.Projected,
                         over = b.Over.Select(o => new { group = o.Group, actual = o.Actual, target = o.Target }),
                         at_risk = b.AtRisk.Select(a => new { group = a.Group, projected = a.Projected, target = a.Target }) }
+                : null,
+            ["investments"] = r.Investments is { } inv
+                ? new { value = inv.Value, week_change = inv.WeekChange, week_contributions = inv.WeekContributions, twelve_month_change = inv.YearChange, alerts = inv.Alerts }
                 : null,
         };
         if (allowTransactionDetail)

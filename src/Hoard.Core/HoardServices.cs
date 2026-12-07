@@ -54,7 +54,8 @@ public static class HoardServices
         services.AddSingleton<Duplicates.DuplicateService>();
         services.AddSingleton(sp => new FinancialToolbox(
             sp.GetRequiredService<ReportingService>(), sp.GetRequiredService<IReportRepository>(), sp.GetRequiredService<BudgetService>(),
-            sp.GetRequiredService<ITransactionRepository>(), sp.GetRequiredService<ICategoryRepository>(), sp.GetRequiredService<IHouseholdRepository>()));
+            sp.GetRequiredService<ITransactionRepository>(), sp.GetRequiredService<ICategoryRepository>(), sp.GetRequiredService<IHouseholdRepository>(),
+            portfolio: sp.GetRequiredService<Investments.PortfolioService>(), settings: settings));
         services.AddSingleton<AdvisorService>();
         services.AddSingleton<Email.SmtpEmailSender>();
         services.AddSingleton<Email.IEmailSender>(sp => sp.GetRequiredService<Email.SmtpEmailSender>());
@@ -93,6 +94,19 @@ public static class HoardServices
         services.AddSingleton<IFinancialProvider>(sp => sp.GetRequiredService<RealEstateProvider>());
         services.AddSingleton<PropertyService>();
 
+        services.AddSingleton<IInvestmentRepository, InvestmentRepository>();
+        services.AddSingleton<Investments.InvestmentSyncService>();
+        services.AddSingleton<Investments.PortfolioService>();
+        services.AddSingleton<Investments.ManualInvestmentService>();
+        services.AddSingleton<Investments.InvestmentImportService>();
+        services.AddSingleton<Investments.IPriceHistoryProvider>(_ =>
+        {
+            var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+            // A browser-like agent: the public chart endpoint refuses unknown clients. Nothing identifies the user.
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Hoard");
+            return new Investments.YahooChartPriceProvider(http);
+        });
+        services.AddSingleton<Investments.PriceHistoryService>();
         services.AddSingleton<InstitutionService>();
         services.AddSingleton<AccountMergeService>();
         services.AddSingleton<SyncService>();

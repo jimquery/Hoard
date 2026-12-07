@@ -5,6 +5,7 @@ using Hoard.Core.Budgeting;
 using Hoard.Core.Categorization;
 using Hoard.Core.Data;
 using Hoard.Core.Domain;
+using Hoard.Core.Investments;
 using Hoard.Core.Reporting;
 
 namespace Hoard.Core.Advisor;
@@ -29,6 +30,8 @@ public sealed class FinancialToolbox
     private readonly ICategoryRepository _categories;
     private readonly IHouseholdRepository _household;
     private readonly Func<DateOnly> _today;
+    private readonly PortfolioService? _portfolio;
+    private readonly Configuration.HoardSettings? _settings;
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -37,8 +40,11 @@ public sealed class FinancialToolbox
     };
 
     public FinancialToolbox(ReportingService reporting, IReportRepository reports, BudgetService budget, ITransactionRepository transactions,
-        ICategoryRepository categories, IHouseholdRepository household, Func<DateOnly>? today = null)
+        ICategoryRepository categories, IHouseholdRepository household, Func<DateOnly>? today = null, PortfolioService? portfolio = null,
+        Configuration.HoardSettings? settings = null)
     {
+        _portfolio = portfolio;
+        _settings = settings;
         _reporting = reporting;
         _reports = reports;
         _budget = budget;
@@ -87,6 +93,27 @@ public sealed class FinancialToolbox
                    ("to_date", Str("Latest posting date, YYYY-MM-DD.")),
                    ("sort", Enum("\"date\" (newest first, default) or \"amount\" (largest money-out first).", "date", "amount")),
                    ("limit", Int($"Maximum rows (1-{MaxSearchRows}).", 1, MaxSearchRows))], required: []), NeedsTransactionDetail: true),
+        new("get_investment_portfolio",
+            "The investment portfolio (v5): total value, cost basis and unrealized gain; allocation by asset class, account, tax treatment " +
+            "(taxable / tax-deferred / Roth), owner and sector; stock share; money-weighted and cumulative return over the range with contributions " +
+            "separated from growth; dividends and interest; fees and estimated fund expenses; drift from the target allocation; concentration " +
+            "warnings. Call this before any investment question.",
+            Schema([("months", Int("Range for returns, income and fees, in months back from today (1-120). Omit for all history.", 1, 120))], required: [])),
+        new("get_investment_holdings",
+            "Every position: account, tax treatment, ticker, security name and type, asset class, quantity, price, value, weight in the portfolio, " +
+            "cost basis, unrealized gain and expense ratio when known. Use it to review the funds held or offered and to suggest specific funds.",
+            Schema()),
+        new("get_investment_activity",
+            "Investment transactions (buys, sells, dividends, contributions, fees) between two dates, newest first, at most 200.",
+            Schema([("from_date", Str("Earliest trade date, YYYY-MM-DD.")), ("to_date", Str("Latest trade date, YYYY-MM-DD."))], required: []),
+            NeedsTransactionDetail: true),
+        new("get_retirement_projection",
+            "Monte Carlo projection of the portfolio in today's dollars: percentile balances by age, the chance the money lasts to the end age, " +
+            "the balance at retirement. Uses the current portfolio value and stock share unless overridden.",
+            Schema([("current_age", Int("Age now.", 18, 100)), ("retirement_age", Int("Planned retirement age.", 30, 90)),
+                    ("end_age", Int("Plan to this age (default 95).", 60, 110)), ("monthly_contribution", Int("Monthly contribution until retirement, dollars.", 0, 1_000_000)),
+                    ("annual_spending", Int("Yearly spending from the portfolio in retirement, today's dollars (after Social Security and pensions).", 0, 10_000_000)),
+                    ("stock_percent", Int("Override the stock share, 0-100.", 0, 100))], required: ["current_age", "retirement_age"])),
     ];
 
     public static IReadOnlyList<AdvisorToolDefinition> DefinitionsFor(bool allowTransactionDetail) =>
@@ -110,12 +137,118 @@ public sealed class FinancialToolbox
             "get_subscriptions" => await SubscriptionsAsync(ct),
             "get_top_merchants" => await TopMerchantsAsync(GetMonth(input, "from_month"), GetMonth(input, "to_month"), GetInt(input, "limit", 20, 1, 50), ct),
             "search_transactions" => await SearchAsync(input, ct),
+            "get_investment_portfolio" => await PortfolioAsync(input.ContainsKey("months") ? GetInt(input, "months", 12, 1, 120) : null, ct),
+            "get_investment_holdings" => await HoldingsAsync(ct),
+            "get_investment_activity" => await InvestmentActivityAsync(input, ct),
+            "get_retirement_projection" => await RetirementAsync(input, ct),
             _ => throw new ArgumentException($"Unknown tool \"{name}\"."),
         };
         return JsonSerializer.Serialize(result, Json);
     }
 
     private DateOnly CurrentMonth => BudgetService.MonthOf(_today());
+
+    // --------------------------------------------------------------------------------------------------------------- investments
+
+    private PortfolioService Portfolio => _portfolio ?? throw new ArgumentException("Investment data is not available in this version.");
+
+    private static decimal? R(decimal? v) => v is null ? null : Math.Round(v.Value, 2);
+    private static decimal? Pct(decimal? fraction) => fraction is null ? null : Math.Round(fraction.Value * 100m, 2);
+
+    private async Task<object> PortfolioAsync(int? months, CancellationToken ct)
+    {
+        var today = _today();
+        var r = await Portfolio.BuildAsync(months is { } m ? today.AddMonths(-m) : null, ct);
+        if (r.IsEmpty) return new { message = "No investment holdings yet. Link a brokerage or retirement account with investment data, add a manual account or import a positions file." };
+        static object Slices(IEnumerable<Slice> s) => s.Select(x => new { name = x.Name, value = R(x.Value), percent = Pct(x.Weight) });
+        return new
+        {
+            as_of = r.To, range_start = r.From,
+            total_value = R(r.TotalValue), cost_basis = R(r.TotalCostBasis), unrealized_gain = R(r.UnrealizedGain), cash = R(r.CashValue),
+            stock_percent = Pct(r.EquityShare),
+            change = new { day = R(r.ChangeDay), month = R(r.ChangeMonth), year = R(r.ChangeYear) },
+            by_asset_class = Slices(r.ByAssetClass), by_account = Slices(r.ByAccount), by_tax_treatment = Slices(r.ByTaxTreatment),
+            by_owner = Slices(r.ByOwner), by_sector = Slices(r.BySector.Take(12)), top_holdings = Slices(r.TopHoldings), top10_percent = Pct(r.Top10Weight),
+            performance = new
+            {
+                start_value = R(r.Total.StartValue), end_value = R(r.Total.EndValue), net_contributions = R(r.Total.NetContributions), growth = R(r.Total.Growth),
+                cumulative_return_percent = Pct(r.Total.CumulativeReturn), annualized_return_percent = Pct(r.Total.AnnualizedReturn),
+                by_account = r.ByAccountPerformance.Select(p => new
+                {
+                    account = p.Account, start_value = R(p.StartValue), end_value = R(p.EndValue), net_contributions = R(p.NetContributions), growth = R(p.Growth),
+                    cumulative_return_percent = Pct(p.CumulativeReturn), annualized_return_percent = Pct(p.AnnualizedReturn),
+                }),
+                benchmark = r.GrowthIndex.Count > 1 && r.GrowthIndex[^1].Benchmark is { } b
+                    ? new { name = r.BenchmarkName, portfolio_growth_of_100 = r.GrowthIndex[^1].Portfolio, benchmark_growth_of_100 = b } : null,
+            },
+            income = new { dividends = R(r.Income.Sum(i => i.Dividends)), interest = R(r.Income.Sum(i => i.Interest)), capital_gain_distributions = R(r.Income.Sum(i => i.CapitalGains)), trailing_12_months = R(r.TrailingYearIncome) },
+            fees = new
+            {
+                trading_and_account_fees = R(r.TradingAndAccountFees), estimated_annual_fund_expenses = R(r.EstimatedFundExpenses),
+                weighted_expense_ratio_percent = Math.Round(r.WeightedExpenseRatio * 100m, 3), expense_ratio_known_for_percent_of_funds = Pct(r.ExpenseRatioCoverage),
+            },
+            realized_gains_by_year = r.RealizedGains.Select(g => new { year = g.Year, proceeds = g.Proceeds, cost = g.CostBasis, gain = g.Gain }),
+            target_allocation = r.Drift.Select(d => new { asset_class = d.Name, current_percent = d.CurrentPct, target_percent = d.TargetPct, drift_points = d.DriftPct, dollars_to_target = d.ValueToTarget, alert = d.Alert }),
+            concentration_warnings = r.Concentration.Select(c => new { security = c.Name, ticker = c.Ticker, percent = Pct(c.Weight), reason = c.Reason }),
+            notes = $"{r.EstimatedDays} of {r.History.Count} days of value history are estimated from transactions. Asset classes for funds are inferred from fund names unless the user set them.",
+        };
+    }
+
+    private async Task<object> HoldingsAsync(CancellationToken ct)
+    {
+        var r = await Portfolio.BuildAsync(null, ct);
+        return new
+        {
+            total_value = R(r.TotalValue),
+            holdings = r.Holdings.Select(h => new
+            {
+                account = h.Account, owner = h.Owner, tax_treatment = TaxTreatments.Label(h.TaxTreatment), ticker = h.Ticker, name = h.Name, type = h.Type,
+                asset_class = AssetClasses.Label(h.AssetClass), quantity = Math.Round(h.Quantity, 4), price = R(h.Price), value = R(h.Value),
+                percent_of_portfolio = Pct(h.Weight), cost_basis = R(h.CostBasis), unrealized_gain = R(h.Gain),
+                expense_ratio_percent = h.ExpenseRatio is { } e ? Math.Round(e * 100m, 3) : (decimal?)null,
+            }),
+        };
+    }
+
+    private async Task<object> InvestmentActivityAsync(IReadOnlyDictionary<string, JsonElement> input, CancellationToken ct)
+    {
+        var data = await Portfolio.LoadAsync(ct);
+        DateOnly? from = input.TryGetValue("from_date", out var f) && DateOnly.TryParse(f.GetString(), CultureInfo.InvariantCulture, out var fd) ? fd : null;
+        DateOnly? to = input.TryGetValue("to_date", out var t) && DateOnly.TryParse(t.GetString(), CultureInfo.InvariantCulture, out var td) ? td : null;
+        var secs = data.Securities.ToDictionary(s => s.Id);
+        var accts = data.Accounts.ToDictionary(a => a.Id);
+        return data.Transactions
+            .Where(x => (from is null || DateOnly.FromDateTime(x.TradeDate) >= from) && (to is null || DateOnly.FromDateTime(x.TradeDate) <= to))
+            .OrderByDescending(x => x.TradeDate).Take(200)
+            .Select(x => new
+            {
+                date = DateOnly.FromDateTime(x.TradeDate), account = accts.GetValueOrDefault(x.AccountId)?.Name, type = x.Type, subtype = x.Subtype,
+                ticker = x.SecurityId is { } id && secs.TryGetValue(id, out var s) ? s.Ticker : null, name = x.Name, quantity = Math.Round(x.Quantity, 4),
+                price = R(x.Price), cash_out_of_account = R(x.Amount), fees = R(x.Fees),
+            }).ToList();
+    }
+
+    private async Task<object> RetirementAsync(IReadOnlyDictionary<string, JsonElement> input, CancellationToken ct)
+    {
+        var r = await Portfolio.BuildAsync(null, ct);
+        var settings = _settings?.Investments;
+        var currentAge = GetInt(input, "current_age", 40, 18, 100);
+        var retireAge = GetInt(input, "retirement_age", settings?.RetirementAge ?? 65, 30, 90);
+        var endAge = GetInt(input, "end_age", 95, 60, 110);
+        var monthly = input.ContainsKey("monthly_contribution") ? GetInt(input, "monthly_contribution", 0, 0, 1_000_000) : (int)(settings?.MonthlyContribution ?? 0);
+        var spending = input.ContainsKey("annual_spending") ? GetInt(input, "annual_spending", 0, 0, 10_000_000) : (int)(settings?.AnnualSpendingInRetirement ?? 0);
+        var equity = input.ContainsKey("stock_percent") ? GetInt(input, "stock_percent", 60, 0, 100) / 100m : r.EquityShare;
+        var cash = r.TotalValue == 0 ? 0 : r.CashValue / r.TotalValue;
+        var result = RetirementProjection.Run(new RetirementInputs(r.TotalValue, monthly, currentAge, Math.Max(currentAge, retireAge), endAge, spending, equity, cash));
+        return new
+        {
+            inputs = new { current_value = R(r.TotalValue), current_age = currentAge, retirement_age = retireAge, end_age = endAge, monthly_contribution = monthly, annual_spending = spending, stock_percent = Math.Round(equity * 100m, 1) },
+            assumptions = $"Real (after-inflation) returns: stocks {RetirementProjection.StockReturn:P0} (σ {RetirementProjection.StockVol:P0}), bonds {RetirementProjection.BondReturn:P0} (σ {RetirementProjection.BondVol:P0}), cash {RetirementProjection.CashReturn:P1}; portfolio {result.ExpectedRealReturn:P1} expected, σ {result.Volatility:P1}.",
+            chance_money_lasts_percent = Math.Round(result.SuccessRate * 100m, 1),
+            at_retirement = new { p10 = result.P10AtRetirement, median = result.MedianAtRetirement, p90 = result.P90AtRetirement, first_year_withdrawal_rate_percent = Pct(result.WithdrawalRate) },
+            by_age = result.Years.Where((_, i) => i % 5 == 0 || i == result.Years.Count - 1).Select(y => new { age = y.Age, p10 = y.P10, median = y.P50, p90 = y.P90 }),
+        };
+    }
 
     // ---------------------------------------------------------------------------------------------------------------
 

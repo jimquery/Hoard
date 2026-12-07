@@ -1,0 +1,143 @@
+<ui:FluentWindow x:Class="Hoard.Desktop.Views.InvestmentAdvisorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        xmlns:controls="clr-namespace:Hoard.Desktop.Controls"
+        Title="Hoard - Investment advisor" Width="980" Height="760" MinWidth="720" MinHeight="520"
+        WindowStartupLocation="CenterOwner" ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica"
+        Loaded="OnLoaded" Closing="OnClosing">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <ui:TitleBar Grid.Row="0" Title="Investment advisor" ShowMinimize="False"/>
+
+    <Grid Grid.Row="1" Margin="24,4,24,8">
+      <!-- Step 1: goals -->
+      <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding IsGoals, Converter={StaticResource BoolToVis}}">
+        <StackPanel MaxWidth="760" HorizontalAlignment="Left">
+          <TextBlock Text="Step 1 of 3 · Your goals" Style="{StaticResource PageTitle}" FontSize="22" Margin="0,0,0,6"/>
+          <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,14"
+                     Text="The advisor reads your holdings, accounts and spending in Hoard, asks Claude for a plan, and saves it. Your answers here shape the plan; nothing is changed in your accounts."/>
+          <TextBlock Text="What is this money for?" FontWeight="SemiBold" Margin="0,0,0,6"/>
+          <ItemsControl ItemsSource="{Binding Goals}" Margin="0,0,0,8">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate><CheckBox Content="{Binding Label}" IsChecked="{Binding IsSelected}" Margin="0,0,18,6"/></DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <ui:TextBox Text="{Binding GoalNotes, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Anything more about your goals (optional): e.g. retire early at 58, college in 2034"
+                   Margin="0,0,0,16"/>
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="160"/><ColumnDefinition Width="24"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="160"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+            <TextBlock Text="Your age" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <TextBox Grid.Column="1" Text="{Binding Age, TargetNullValue='', UpdateSourceTrigger=PropertyChanged}" Margin="0,4"/>
+            <TextBlock Grid.Column="3" Text="Retire at" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <TextBox Grid.Column="4" Text="{Binding RetirementAge, TargetNullValue='', UpdateSourceTrigger=PropertyChanged}" Margin="0,4"/>
+            <TextBlock Grid.Row="1" Text="Invest monthly ($)" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding MonthlyContribution, TargetNullValue='', UpdateSourceTrigger=PropertyChanged}" Margin="0,4"
+                     ToolTip="All contributions, including an employer match"/>
+            <TextBlock Grid.Row="1" Grid.Column="3" Text="Yearly need in retirement ($)" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <TextBox Grid.Row="1" Grid.Column="4" Text="{Binding AnnualSpending, TargetNullValue='', UpdateSourceTrigger=PropertyChanged}" Margin="0,4"
+                     ToolTip="What you'll need from your investments each year, in today's dollars, after Social Security and pensions"/>
+          </Grid>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Step 2: risk -->
+      <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding IsRisk, Converter={StaticResource BoolToVis}}">
+        <StackPanel MaxWidth="760" HorizontalAlignment="Left">
+          <TextBlock Text="Step 2 of 3 · Risk" Style="{StaticResource PageTitle}" FontSize="22" Margin="0,0,0,6"/>
+          <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,14" Text="Five questions about how you'd feel and act when markets fall. Answer honestly; there are no wrong answers."/>
+          <ItemsControl ItemsSource="{Binding RiskQuestions}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <StackPanel Margin="0,0,0,14">
+                  <TextBlock Text="{Binding Text}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                  <ListBox ItemsSource="{Binding Answers}" SelectedIndex="{Binding SelectedIndex}" Background="Transparent" BorderThickness="0">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate>
+                        <RadioButton Content="{Binding}" IsHitTestVisible="False" Focusable="False"
+                                     IsChecked="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}, Mode=OneWay}"/>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Text="{Binding RiskProfile}" Style="{StaticResource Muted}"/>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Step 3: preferences -->
+      <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding IsPreferences, Converter={StaticResource BoolToVis}}">
+        <StackPanel MaxWidth="760" HorizontalAlignment="Left">
+          <TextBlock Text="Step 3 of 3 · Preferences" Style="{StaticResource PageTitle}" FontSize="22" Margin="0,0,0,6"/>
+          <CheckBox Content="Suggest specific funds (tickers and expense ratios)" IsChecked="{Binding SuggestSpecificFunds}" Margin="0,4"/>
+          <CheckBox Content="Prefer the funds I already hold where they're good choices" IsChecked="{Binding UseFundsAlreadyHeld}" Margin="0,4"/>
+          <CheckBox Content="I prefer low-cost index funds" IsChecked="{Binding PreferIndexFunds}" Margin="0,4"/>
+          <CheckBox Content="Include ESG / socially responsible options" IsChecked="{Binding Esg}" Margin="0,4,0,14"/>
+          <TextBlock Text="Funds offered by your 401(k) or other workplace plan (optional)" FontWeight="SemiBold" Margin="0,0,0,4"/>
+          <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,6"
+                     Text="Paste the fund list from your plan's website (names, tickers, expense ratios if shown) so the plan can use what's actually available."/>
+          <TextBox Text="{Binding PlanFundMenu, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" Height="140"
+                   VerticalScrollBarVisibility="Auto" Margin="0,0,0,14"/>
+          <ui:TextBox Text="{Binding OtherNotes, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Anything else (optional): an inheritance coming, a pension, stock you can't sell…"
+                   AcceptsReturn="True" TextWrapping="Wrap" Height="70"/>
+          <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,14,0,0"
+                     Text="Writing the plan reads your Hoard data through the AI advisor (Settings › AI advisor controls what it may see) and usually costs a few cents to a few tens of cents of API use. Hoard's advisor is not a licensed financial adviser."/>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Step 4: plan -->
+      <Grid Visibility="{Binding IsPlan, Converter={StaticResource BoolToVis}}">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel Grid.Row="0" Visibility="{Binding IsThinking, Converter={StaticResource BoolToVis}}" Margin="0,0,0,8">
+          <StackPanel Orientation="Horizontal">
+            <ui:ProgressRing IsIndeterminate="True" Width="18" Height="18" Margin="0,0,10,0"/>
+            <TextBlock Text="Reviewing your portfolio and writing the plan… this takes a minute or two." VerticalAlignment="Center"/>
+            <ui:Button Content="Stop" Command="{Binding StopCommand}" Margin="16,0,0,0"/>
+          </StackPanel>
+          <ItemsControl ItemsSource="{Binding Steps}" Margin="28,6,0,0">
+            <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding StringFormat='• {0}'}" Style="{StaticResource Muted}"/></DataTemplate></ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+        <Border Grid.Row="1" CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" Padding="4">
+          <controls:MarkdownView Markdown="{Binding PlanMarkdown}"/>
+        </Border>
+        <StackPanel Grid.Row="2" Margin="0,8,0,0">
+          <DockPanel Visibility="{Binding HasTargets, Converter={StaticResource BoolToVis}}" Margin="0,0,0,8">
+            <ui:Button DockPanel.Dock="Right" Content="Use these targets" Icon="{ui:SymbolIcon Target24}" Appearance="Primary" Command="{Binding ApplyTargetsCommand}"
+                       ToolTip="Save this allocation as your targets; Investments › Allocation then shows drift from it"/>
+            <TextBlock Text="{Binding TargetsSummary}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0"/>
+          </DockPanel>
+          <DockPanel>
+            <ui:Button DockPanel.Dock="Right" Content="Ask" Icon="{ui:SymbolIcon Send24}" Command="{Binding AskFollowUpCommand}" Margin="8,0,0,0" IsDefault="True"/>
+            <ui:TextBox Text="{Binding FollowUp, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Ask a follow-up about the plan…"/>
+          </DockPanel>
+        </StackPanel>
+      </Grid>
+    </Grid>
+
+    <DockPanel Grid.Row="2" Margin="24,0,24,16">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <ui:Button Content="Back" Command="{Binding BackCommand}" IsEnabled="{Binding CanGoBack}" Margin="0,0,8,0" Width="90"
+                   Visibility="{Binding ShowNext, Converter={StaticResource BoolToVis}}"/>
+        <ui:Button Content="{Binding NextLabel}" Appearance="Primary" Command="{Binding NextCommand}" Margin="0,0,8,0" MinWidth="110"
+                   Visibility="{Binding ShowNext, Converter={StaticResource BoolToVis}}"/>
+        <ui:Button Content="Save as…" Icon="{ui:SymbolIcon Save24}" Click="OnSaveAsClick" Margin="0,0,8,0" Visibility="{Binding IsPlan, Converter={StaticResource BoolToVis}}"/>
+        <ui:Button Content="Start over" Command="{Binding StartOverCommand}" Margin="0,0,8,0" Visibility="{Binding IsPlan, Converter={StaticResource BoolToVis}}"/>
+        <ui:Button Content="Close" IsCancel="True" Width="90"/>
+      </StackPanel>
+      <TextBlock Text="{Binding Status}" TextWrapping="Wrap" VerticalAlignment="Center" Style="{StaticResource Muted}"/>
+    </DockPanel>
+  </Grid>
+</ui:FluentWindow>

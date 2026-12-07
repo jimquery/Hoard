@@ -217,10 +217,84 @@
     };
   }
 
+
+  function investments(months) {
+    const classes = [['UsStocks', 'US stocks'], ['InternationalStocks', 'International stocks'], ['Bonds', 'Bonds'], ['Cash', 'Cash'], ['RealEstate', 'Real estate'], ['Balanced', 'Balanced / target-date'], ['Crypto', 'Crypto'], ['Other', 'Other']];
+    const label = Object.fromEntries(classes);
+    const accts = [
+      { id: 1, name: 'Fidelity 401(k)', institution: 'Fidelity', tax: 'TaxDeferred', taxName: 'Tax-deferred', owner: 'Alex' },
+      { id: 2, name: 'Roth IRA', institution: 'Vanguard', tax: 'TaxFree', taxName: 'Tax-free (Roth)', owner: 'Alex' },
+      { id: 3, name: 'Brokerage', institution: 'Schwab', tax: 'Taxable', taxName: 'Taxable', owner: 'Joint' },
+      { id: 4, name: 'HSA', institution: 'Manual investments', tax: 'TaxFree', taxName: 'Tax-free (Roth)', owner: 'Sam' },
+    ];
+    const pos = [
+      [1, 'FXAIX', 'Fidelity 500 Index Fund', 'UsStocks', 820, 196.4, 0.015], [1, 'FTIHX', 'Fidelity Total International Index', 'InternationalStocks', 2400, 15.2, 0.06],
+      [1, 'FXNAX', 'Fidelity U.S. Bond Index Fund', 'Bonds', 3100, 10.4, 0.025], [2, 'VTI', 'Vanguard Total Stock Market ETF', 'UsStocks', 160, 296.1, 0.03],
+      [2, 'VXUS', 'Vanguard Total International Stock ETF', 'InternationalStocks', 210, 66.3, 0.05], [3, 'AAPL', 'Apple Inc.', 'UsStocks', 140, 238.5, null],
+      [3, 'SCHD', 'Schwab US Dividend Equity ETF', 'UsStocks', 400, 28.9, 0.06], [3, 'VNQ', 'Vanguard Real Estate ETF', 'RealEstate', 60, 92.7, 0.13],
+      [3, 'CASH', 'Cash & sweep', 'Cash', 0, null, null], [4, 'VFIAX', 'Vanguard 500 Index Admiral', 'UsStocks', 38, 541.2, 0.04],
+    ];
+    const holdings = pos.map(([aid, t, name, cls, qty, price, er], i) => {
+      const a = accts.find(x => x.id === aid); const value = t === 'CASH' ? 8400 : qty * price; const cost = t === 'CASH' ? value : value * (0.62 + rnd() * 0.3);
+      return { accountId: aid, account: a.name, institution: a.institution, owner: a.owner, tax: a.taxName, securityId: i + 1, ticker: t === 'CASH' ? null : t, name, type: t === 'CASH' ? 'cash' : 'etf',
+        cls: label[cls], clsKey: cls, overridden: false, qty, price, priceAsOf: todayIso, value, cost, gain: value - cost, gainPct: (value - cost) / cost, weight: 0, er, source: 'Plaid' };
+    });
+    const total = holdings.reduce((t, h) => t + h.value, 0);
+    holdings.forEach(h => h.weight = h.value / total);
+    const slices = key => { const m = new Map(); holdings.forEach(h => m.set(key(h), (m.get(key(h)) || 0) + h.value)); return [...m].map(([name, value]) => ({ name, value, weight: value / total })).sort((a, b) => b.value - a.value); };
+    const days = months ? Math.round(months * 30.4) : 1460, dates = [], values = [], contributions = [], bench = [], port = [];
+    let v = total * 0.62, c = 0, b = 100, p = 100;
+    for (let i = days; i >= 0; i--) {
+      const d = new Date(today); d.setDate(d.getDate() - i); dates.push(iso(d));
+      const r = (rnd() - 0.47) * 0.018; v *= 1 + r; p *= 1 + r; b *= 1 + (rnd() - 0.47) * 0.016;
+      if (d.getDate() === 15) { v += 1500; c += 1500; }
+      values.push(Math.round(v)); contributions.push(c); port.push(+p.toFixed(2)); bench.push(+b.toFixed(2));
+    }
+    const scale = total / values[values.length - 1]; for (let i = 0; i < values.length; i++) values[i] = Math.round(values[i] * scale);
+    const inc = []; for (let m = 11; m >= 0; m--) { const mm = addM(todayIso, -m); inc.push({ m: mm, div: [2, 5, 8, 11].includes(+mm.slice(5, 7) - 1) ? 900 + rnd() * 500 : 60 + rnd() * 80, intr: 25 + rnd() * 15, cg: +mm.slice(5, 7) === 12 ? 640 : 0 }); }
+    const targets = { UsStocks: 55, InternationalStocks: 25, Bonds: 15, Cash: 5 };
+    const byClass = slices(h => h.cls);
+    const drift = Object.entries(targets).map(([k, t]) => { const s = byClass.find(x => x.name === label[k]); const curPct = s ? s.weight * 100 : 0; return { clsKey: k, name: label[k], cur: curPct, tgt: t, drift: curPct - t, toTarget: (t - curPct) / 100 * total, alert: Math.abs(curPct - t) > 5 }; });
+    const perf = (name, start, end, contrib) => ({ account: name, start, end, contributions: contrib, growth: end - start - contrib, income: 800, fees: 12, cumulative: (end - start - contrib) / start, annualized: 0.084 });
+    return {
+      empty: false, asOf: todayIso, from: dates[0], total, cost: holdings.reduce((t, h) => t + h.cost, 0), gain: holdings.reduce((t, h) => t + h.gain, 0), cash: 8400, equity: 0.78,
+      changeDay: 812, changeMonth: 6400, changeYear: 51200, holdings,
+      byClass, byAccount: slices(h => h.account), byTax: slices(h => h.tax), byOwner: slices(h => h.owner),
+      bySector: [['Technology', 0.31], ['Health Care', 0.12], ['Financials', 0.11], ['Consumer', 0.1], ['Industrials', 0.08], ['Real Estate', 0.05]].map(([name, w]) => ({ name, value: w * total, weight: w })),
+      top: slices(h => h.ticker || h.name).slice(0, 10), top10: 0.97,
+      history: { dates, values, contributions, estimatedDays: Math.round(days * 0.7), days: dates.length },
+      growth: { dates, portfolio: port, benchmark: bench, name: 'S&P 500 (SPY)' },
+      perf: { total: perf('All', values[0], total, c), accounts: accts.map(a => { const e = holdings.filter(h => h.accountId === a.id).reduce((t, h) => t + h.value, 0); return { ...perf(a.name, e * 0.7, e, e * 0.15), accountId: a.id }; }) },
+      income: inc, incomeBySec: [['SCHD', 1900], ['FXAIX', 1400], ['VTI', 700], ['FXNAX', 650], ['VXUS', 520]].map(([t, amt]) => ({ name: t, ticker: t, amt })),
+      trailingIncome: inc.reduce((t, x) => t + x.div + x.intr, 0), fees: [{ m: addM(todayIso, -6), fees: 45 }, { m: addM(todayIso, -1), fees: 45 }],
+      tradingFees: 90, fundExpenses: total * 0.0004, weightedEr: 0.04, erCoverage: 0.9,
+      realized: [{ year: today.getFullYear() - 1, proceeds: 12000, cost: 9100, gain: 2900 }, { year: today.getFullYear(), proceeds: 4000, cost: 4300, gain: -300 }],
+      drift, targets, driftThreshold: 5,
+      // The app's rule for funds (PortfolioAnalytics): one fund at 40% or more of the portfolio.
+      concentration: slices(h => h.ticker || h.name).filter(s => s.weight >= 0.40).map(s => ({ name: s.name, ticker: s.name, weight: s.weight,
+        reason: `One fund is ${Math.round(s.weight * 100)}% of the portfolio. Fine for a broad index fund; worth checking for a narrow or sector fund.` })),
+      classes: classes.map(([key, name]) => ({ key, name })),
+      taxOptions: [['Taxable', 'Taxable'], ['TaxDeferred', 'Tax-deferred'], ['TaxFree', 'Tax-free (Roth)']].map(([key, name]) => ({ key, name })),
+      accounts: accts.map(a => ({ ...a, value: holdings.filter(h => h.accountId === a.id).reduce((t, h) => t + h.value, 0), taxOverridden: false, manual: a.id === 4, subtype: '' })),
+      plans: [{ id: 1, title: 'Growth plan, ' + today.toLocaleDateString(), created: todayIso, hasTargets: true }],
+      needsConsent: 1, prices: { enabled: true, provider: 'Yahoo Finance', last: todayIso },
+    };
+  }
+  function retirementDemo(args) {
+    const age = args.currentAge || 41, ret = args.retirementAge || 65, end = args.endAge || 95, years = [];
+    let p50 = 412000;
+    for (let a = age; a <= end; a++) { p50 = a < ret ? p50 * 1.05 + 18000 : p50 * 1.035 - 52000; years.push({ age: a, year: today.getFullYear() + a - age, p10: Math.max(0, p50 * 0.55 - (a - age) * 3000), p50: Math.max(0, p50), p90: p50 * 1.6 + (a - age) * 4000 }); }
+    return { inputs: { currentAge: age, retirementAge: ret, endAge: end, monthly: args.monthly ?? 1500, spending: args.spending ?? 52000, stockPercent: args.stockPercent ?? 78, value: 412000 },
+      years, success: 0.86, median: 1480000, p10: 820000, p90: 2600000, expected: 0.043, vol: 0.132, withdrawal: 0.035 };
+  }
+  const demoPlan = '## Summary\nYou are on track for retirement at 65 with an 86% chance your money lasts to 95. Move a little more abroad and keep new money flowing to bonds.\n\n## Recommended allocation\n| Asset class | Now | Target |\n|---|---|---|\n| US stocks | 66% | 55% |\n| International stocks | 12% | 25% |\n| Bonds | 10% | 15% |\n| Cash | 4% | 5% |\n\n## Steps to get there\n1. Direct new 401(k) contributions to **FTIHX** (0.06%) until international reaches 25%.\n2. In the Roth IRA, sell $8,000 of VTI and buy VXUS.\n3. Trim AAPL below 5% over time in the taxable account.\n\n*Hoard’s advisor is not a licensed financial adviser.*';
+
   window.HoardDemo = {
     today: todayIso,
     call(kind, page, args) {
       args = args || {};
+      if (kind === 'retirement') return Promise.resolve(retirementDemo(args));
+      if (kind === 'plan') return Promise.resolve({ id: 1, title: 'Growth plan', markdown: demoPlan, targets: { UsStocks: 55, InternationalStocks: 25, Bonds: 15, Cash: 5 } });
       if (kind !== 'get') { console.log('demo action', kind, args); return Promise.resolve(null); }
       const cur = ms(todayIso);
       const data = {
@@ -231,7 +305,8 @@
         balances: () => balances(),
         college: () => college(args),
         subscriptions: () => subscriptions(),
-        home: () => home(args),
+        home: () => { const h = home(args); const i = investments(12); h.investments = { total: i.total, gain: i.gain, changeMonth: i.changeMonth, changeYear: i.changeYear, equity: i.equity, annualized: 0.084, income: i.trailingIncome, byClass: i.byClass.map(x => ({ ...x, key: (i.classes.find(c => c.name === x.name) || {}).key })), alerts: 2, concentration: 1 }; return h; },
+        investments: () => investments(args.months),
       }[page]();
       return new Promise(r => setTimeout(() => r(JSON.parse(JSON.stringify(data))), 30));
     },

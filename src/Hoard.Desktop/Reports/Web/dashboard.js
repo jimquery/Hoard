@@ -26,6 +26,7 @@
       balances: { owner: null, showExcluded: true, type: null },
       college: { typeId: null, ratePercent: 6, contribution: null },
       subscriptions: { activeOnly: true, cadence: 'all', sel: null },
+      investments: { tab: 'overview', months: 12, retire: null },
       home: { preset: '12m', from: null, to: null, people: [], banks: [], institutions: [], isolated: null },
     },
   };
@@ -1477,6 +1478,14 @@
           ${panel('c4', 'gold', 'Net worth by bank', chartDiv('h-bank', 'h260'))}
           ${panel('c4', 'orange', 'Top merchants', d.spending.length ? chartDiv('h-merch', 'h260') : noSpend)}
         </div>
+        ${d.investments ? `<div class="g">
+          ${panel('c5', 'violet', 'Investments', `<div class="kpis" style="grid-template-columns:1fr 1fr;margin:0">
+              ${kpi('k-blue', 'Portfolio', cur(d.investments.total), `${signed(d.investments.changeMonth)} this month`)}
+              ${kpi(d.investments.changeYear >= 0 ? 'k-green' : 'k-red', 'Last 12 months', signed(d.investments.changeYear), d.investments.annualized == null ? '' : `${spct(d.investments.annualized)} a year`)}
+              ${kpi('k-cyan', 'Stocks', pct(d.investments.equity), d.investments.alerts ? `${d.investments.alerts} class(es) off target` : 'allocation')}
+              ${kpi('k-gold', 'Income', cur(d.investments.income), 'last 12 months')}</div>`, `<button class="btn" data-nav="investments">Open investments ›</button>`)}
+          ${panel('c7', 'blue', 'Investment allocation', chartDiv('h-inv', 'h260'))}
+        </div>` : ''}
         <div class="g">${panel('c12', 'violet', 'Daily spending', d.spending.length ? chartDiv('h-cal', 'h200') : noSpend)}</div>
         <div class="g">
           ${panel('c7', 'blue', 'Accounts', '<div id="h-accts"></div>', openBtn('balances'))}
@@ -1612,6 +1621,17 @@
         });
       };
       byDim('people', 'owner', 'h-person', 10);
+      if (d.investments) {
+        const inv = d.investments.byClass.filter(x => x.value > 0);
+        chart('h-inv', base({
+          tooltip: tooltip({ trigger: 'item', formatter: p => `<b>${esc(p.name)}</b><br>${cur(p.value)} · ${pct(p.percent / 100, true)}` }),
+          title: Object.assign(donutCenter(compact(d.investments.total), 'invested'), { left: '35%', textAlign: 'center' }),
+          legend: legend({ orient: 'vertical', right: 10, top: 'middle', type: 'plain' }),
+          series: [{ type: 'pie', radius: ['52%', '78%'], center: ['35%', '50%'], padAngle: 2, label: { show: false },
+            itemStyle: { borderRadius: 6, borderColor: T.panel, borderWidth: 2 },
+            data: inv.map((x, i) => ({ name: x.name, value: x.value, itemStyle: { color: classColor(x.key, i) } })) }],
+        }), { click: () => navigate('investments') });
+      }
       byDim('banks', 'bank', 'h-bank', 12);
 
       if (d.spending.length) {
@@ -1705,6 +1725,390 @@
     },
   };
 
+  // ================================================================ Investments (v5)
+
+  const CLASS_COLORS = { UsStocks: '#00B4FF', InternationalStocks: '#A259FF', Bonds: '#00E5A0', Cash: '#FFB020', RealEstate: '#FF6B2C', Balanced: '#5C7CFF', Crypto: '#FF2E88', Other: '#8a93a8' };
+  const classColor = (key, i) => CLASS_COLORS[key] || PAL[i % PAL.length];
+
+  /** The small Markdown subset Claude uses in plans: headings, lists, tables, bold/italic, rules, paragraphs. */
+  function mdToHtml(md) {
+    const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*]+)\*/g, '$1<i>$2</i>').replace(/`([^`]+)`/g, '<code>$1</code>');
+    const lines = String(md || '').replace(/\r\n/g, '\n').split('\n');
+    let out = '', list = null, i = 0;
+    const close = () => { if (list) { out += `</${list}>`; list = null; } };
+    while (i < lines.length) {
+      const l = lines[i];
+      if (/^\s*\|.*\|\s*$/.test(l) && i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1])) {
+        close();
+        const cells = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+        out += `<table class="tbl md-t"><thead><tr>${cells(l).map(c => `<th>${inline(c)}</th>`).join('')}</tr></thead><tbody>`;
+        i += 2;
+        while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) { out += `<tr>${cells(lines[i]).map(c => `<td>${inline(c)}</td>`).join('')}</tr>`; i++; }
+        out += '</tbody></table>';
+        continue;
+      }
+      let m;
+      if ((m = /^(#{1,4})\s+(.*)$/.exec(l))) { close(); const h = Math.min(4, m[1].length + 1); out += `<h${h}>${inline(m[2])}</h${h}>`; }
+      else if (/^\s*(---|\*\*\*)\s*$/.test(l)) { close(); out += '<hr>'; }
+      else if ((m = /^\s*[-*]\s+(.*)$/.exec(l))) { if (list !== 'ul') { close(); out += '<ul>'; list = 'ul'; } out += `<li>${inline(m[1])}</li>`; }
+      else if ((m = /^\s*\d+[.)]\s+(.*)$/.exec(l))) { if (list !== 'ol') { close(); out += '<ol>'; list = 'ol'; } out += `<li>${inline(m[1])}</li>`; }
+      else if (!l.trim()) close();
+      else { close(); out += `<p>${inline(l)}</p>`; }
+      i++;
+    }
+    close();
+    return `<div class="md">${out}</div>`;
+  }
+
+  PAGES.investments = {
+    serverArgs: a => ({ months: a.months || null }),
+    build(ctx) {
+      const { data: d, a, root } = ctx;
+      const tabs = [['overview', 'Overview'], ['holdings', 'Holdings'], ['performance', 'Performance'], ['income', 'Income & fees'], ['allocation', 'Allocation & targets'], ['retirement', 'Retirement'], ['plans', 'Plans']];
+      const ranges = [[3, '3M'], [12, '1Y'], [36, '3Y'], [60, '5Y'], [0, 'All']];
+      const bar = `<div class="bar">${seg('tab', tabs, a.tab)}<span class="grow"></span>${['performance', 'income', 'overview'].includes(a.tab) ? seg('months', ranges, a.months || 0) : ''}</div>`;
+      if (d.empty) {
+        root.innerHTML = bar + panel('c12', 'blue', 'Investments', `<div class="empty">No investment holdings yet.<br><br>
+          Link a brokerage or retirement account through Plaid with investment data (Settings › Investments adds it to banks you already linked),
+          add a manual account for a 401(k) or HSA Plaid can't reach, or import a positions file from your brokerage.<br><br>
+          <button class="btn primary" data-act="manual">Add a manual account</button> <button class="btn" data-act="import">Import a file</button> <button class="btn" data-act="settings">Settings</button></div>`);
+        wire(); return;
+      }
+      const notice = d.needsConsent > 0
+        ? `<div class="note" style="margin-bottom:10px">${d.needsConsent} Plaid institution(s) can share investment holdings but haven't been asked yet. <a class="lnk" data-act="settings">Settings › Investments</a> adds them.</div>` : '';
+      const view = { overview, holdings, performance, income, allocation, retirement, plans }[a.tab] || overview;
+      root.innerHTML = bar + notice + '<div id="inv-body"></div>';
+      wire();
+      view(document.getElementById('inv-body'));
+
+      function kpis() {
+        const t = d.perf.total;
+        return `<div class="kpis">
+          ${kpi('k-blue', 'Portfolio value', cur(d.total), `as of ${fmtDate(d.asOf)}`, 'sp-inv')}
+          ${kpi(d.gain == null || d.gain >= 0 ? 'k-green' : 'k-red', 'Unrealized gain', d.gain == null ? '—' : signed(d.gain), d.gain != null && d.cost ? spct(d.gain / d.cost) + ' on cost' : 'cost basis unknown')}
+          ${kpi(t.growth >= 0 ? 'k-green' : 'k-red', 'Growth over range', signed(t.growth), `${signed(t.contributions)} net contributions`)}
+          ${kpi('k-violet', 'Return (annualized)', t.annualized == null ? '—' : spct(t.annualized), `cumulative ${t.cumulative == null ? '—' : spct(t.cumulative)}`)}
+          ${kpi('k-cyan', 'Stocks', pct(d.equity), `cash ${cur(d.cash)}`)}
+          ${kpi('k-gold', 'Income, last 12 months', cur(d.trailingIncome), 'dividends and interest')}
+        </div>`;
+      }
+
+      function overview(el) {
+        el.innerHTML = kpis() + `<div class="g">
+            ${panel('c8', 'blue', 'Portfolio value', chartDiv('inv-value', 'h340'))}
+            ${panel('c4', 'violet', 'Asset allocation', chartDiv('inv-class', 'h340'))}
+          </div>
+          <div class="g">
+            ${panel('c4', 'cyan', 'By account', chartDiv('inv-acct', 'h260'))}
+            ${panel('c4', 'green', 'By tax treatment', chartDiv('inv-tax', 'h260'))}
+            ${panel('c4', 'orange', 'Top holdings', chartDiv('inv-top', 'h260'))}
+          </div>
+          ${d.concentration.length ? panel('c12', 'pink', 'Concentration', '<ul class="md">' + d.concentration.map(c => `<li><b>${esc(c.ticker || c.name)}</b> — ${esc(c.reason)}</li>`).join('') + '</ul>') : ''}
+          <div class="note">${d.history.estimatedDays ? `${int(d.history.estimatedDays)} of ${int(d.history.days)} days of value history are rebuilt from transactions and prices. ` : ''}
+            ${d.prices.enabled ? (d.prices.last ? `Prices from ${esc(d.prices.provider)}, last updated ${fmtDate(d.prices.last)}.` : 'Prices have not been downloaded yet; use Refresh prices.') : 'Price history is off; values use the prices your institutions report.'}</div>`;
+        sparkline('sp-inv', d.history.values);
+        valueChart('inv-value');
+        donut('inv-class', d.byClass.map(s => ({ ...s, key: (d.classes.find(c => c.name === s.name) || {}).key })), compact(d.total), 'invested');
+        donut('inv-acct', d.byAccount, null, null);
+        donut('inv-tax', d.byTax, null, null);
+        hbar('inv-top', d.top.slice(0, 10));
+      }
+
+      function valueChart(id) {
+        const h = d.history, n = h.dates.length;
+        chart(id, base({
+          legend: legend(),
+          grid: { left: 8, right: 16, top: 34, bottom: 34, containLabel: true },
+          tooltip: tooltip({ axisPointer: { type: 'line', lineStyle: { color: T.axis } } }),
+          xAxis: catAxis(h.dates, { boundaryGap: false, axisLabel: n > 75
+            ? { color: T.muted, fontSize: 11, formatter: v => fmtMon(v), interval: i => i === 0 || monthKey(h.dates[i - 1]) !== monthKey(h.dates[i]), hideOverlap: true }
+            : { color: T.muted, fontSize: 11, formatter: v => fmtDay(v), hideOverlap: true } }),
+          yAxis: valAxis({ scale: true }),
+          dataZoom: dataZoom('#00B4FF'),
+          series: [
+            { name: 'Value', type: 'line', data: h.values, symbol: 'none', smooth: 0.15, lineStyle: { width: 2.4, color: '#00B4FF' }, itemStyle: { color: '#00B4FF' }, areaStyle: { color: vgrad('#00B4FF', 0.5, 0.03) } },
+            { name: 'Net contributions', type: 'line', data: h.contributions.map((c, i) => h.values[0] + c), symbol: 'none', step: 'end', lineStyle: { width: 1.4, type: 'dashed', color: T.net }, itemStyle: { color: T.net } },
+          ],
+        }));
+      }
+
+      function donut(id, slices, center, label) {
+        const data = slices.filter(s => s.value > 0);
+        chart(id, base({
+          tooltip: tooltip({ trigger: 'item', formatter: p => `<b>${esc(p.name)}</b><br>${cur(p.value)} · ${pct(p.percent / 100, true)}` }),
+          title: center ? donutCenter(center, label) : undefined,
+          legend: legend({ top: 'auto', bottom: 0 }),
+          series: [{
+            type: 'pie', radius: ['50%', '74%'], center: ['50%', '44%'], padAngle: 2, label: { show: false },
+            itemStyle: { borderRadius: 6, borderColor: T.panel, borderWidth: 2 },
+            data: data.map((s, i) => ({ name: s.name, value: s.value, itemStyle: { color: s.key ? classColor(s.key, i) : ASSET_PAL[i % ASSET_PAL.length] } })),
+          }],
+        }));
+      }
+
+      function hbar(id, slices) {
+        const list = slices.slice().reverse();
+        chart(id, base({
+          grid: { left: 8, right: 54, top: 6, bottom: 6, containLabel: true },
+          tooltip: tooltip({ trigger: 'item', formatter: p => `<b>${esc(p.name)}</b><br>${cur(p.value)} · ${pct(list[p.dataIndex].weight, true)}` }),
+          xAxis: valAxis({ splitNumber: 3 }), yAxis: catAxis(list.map(s => s.name.length > 22 ? s.name.slice(0, 21) + '…' : s.name)),
+          series: [{ type: 'bar', data: list.map(s => s.value), barMaxWidth: 16, itemStyle: { color: vgrad2('#FF6B2C', '#FFB020'), borderRadius: [0, 4, 4, 0] },
+            label: { show: true, position: 'right', color: T.muted, fontSize: 10, formatter: p => pct(list[p.dataIndex].weight, true) } }],
+        }));
+      }
+
+      function holdings(el) {
+        const total = d.holdings.length;
+        el.innerHTML = panel('c12', 'blue', `Holdings <span class="note">${int(total)} position(s) · ${cur(d.total)}</span>`, '<div id="inv-hold"></div>') +
+          `<div class="note">Click a row to set the asset class or expense ratio of that security (Hoard guesses the class from the fund's name). The expense ratio is used to estimate yearly fund costs.</div>
+          <div id="inv-edit"></div>`;
+        mountTable(document.getElementById('inv-hold'), [
+          { key: 'ticker', label: 'Ticker', html: r => `<b>${esc(r.ticker || '')}</b>` },
+          { key: 'name', label: 'Security', html: r => esc(r.name) },
+          { key: 'account', label: 'Account', html: r => `${esc(r.account)}<br><span class="note">${esc(r.tax)}</span>` },
+          { key: 'cls', label: 'Class', html: r => `<span class="pill" style="background:${classColor(r.clsKey, 0)}">${esc(r.cls)}</span>${r.overridden ? ' ✎' : ''}` },
+          { key: 'qty', label: 'Shares', num: true, html: r => r.qty ? (+r.qty).toLocaleString(S.locale, { maximumFractionDigits: 4 }) : '' },
+          { key: 'price', label: 'Price', num: true, html: r => r.price == null ? '' : cur2(r.price) },
+          { key: 'value', label: 'Value', num: true, html: r => cur(r.value) },
+          { key: 'weight', label: 'Weight', num: true, html: r => pct(r.weight, true) },
+          { key: 'cost', label: 'Cost basis', num: true, html: r => r.cost == null ? '—' : cur(r.cost) },
+          { key: 'gain', label: 'Gain', num: true, cls: r => r.gain == null ? '' : r.gain >= 0 ? 'pos' : 'neg', html: r => r.gain == null ? '—' : `${signed(r.gain)}<br><span class="note">${spct(r.gainPct)}</span>` },
+          { key: 'er', label: 'Exp. ratio', num: true, html: r => r.er == null ? '—' : (+r.er).toFixed(2) + '%' },
+        ], d.holdings, { sort: 'value', maxHeight: 620, onClick: r => editSecurity(r) });
+      }
+
+      function editSecurity(r) {
+        const box = document.getElementById('inv-edit');
+        box.innerHTML = panel('c12', 'violet', `Edit ${esc(r.ticker || r.name)}`, `<div class="bar">
+            <span>Asset class</span> <select id="ed-cls">${d.classes.map(c => `<option value="${c.key}"${c.key === r.clsKey ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+            <span style="margin-left:14px">Expense ratio %</span> <input type="text" id="ed-er" value="${r.er == null ? '' : (+r.er).toFixed(3)}" style="width:80px">
+            <button class="btn primary" id="ed-save">Save</button> <button class="btn" id="ed-cancel">Cancel</button></div>`);
+        box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        document.getElementById('ed-cancel').onclick = () => { box.innerHTML = ''; };
+        document.getElementById('ed-save').onclick = async () => {
+          const er = document.getElementById('ed-er').value.trim();
+          try {
+            await call('setSecurity', 'investments', { securityId: r.securityId, assetClass: document.getElementById('ed-cls').value, expenseRatioPercent: er === '' ? null : +er });
+            S.cache.clear(); toast('Saved.', true); render();
+          } catch (e) { toast(e.message); }
+        };
+      }
+
+      function performance(el) {
+        const g = d.growth, hasBench = g.benchmark.some(v => v != null);
+        el.innerHTML = kpis() + `<div class="g">
+            ${panel('c12', 'violet', `Growth of 100${hasBench ? ' vs. ' + esc(g.name) : ''}`, chartDiv('inv-growth', 'h340'))}
+          </div>
+          <div class="g">${panel('c12', 'blue', 'By account', '<div id="inv-perf"></div>')}</div>
+          ${d.realized.length ? `<div class="g">${panel('c6', 'green', 'Realized gains by year', '<div id="inv-real"></div>')}</div>` : ''}
+          <div class="note">Growth of 100 is time-weighted (contributions and withdrawals don't move it), so it compares fairly with the index. The annualized return is money-weighted (XIRR): what your contributions actually earned.
+            ${hasBench ? '' : ' The S&amp;P 500 comparison appears once prices are downloaded.'} Realized gains use average cost and may differ from your brokerage's tax lots.</div>`;
+        chart('inv-growth', base({
+          legend: legend(),
+          grid: { left: 8, right: 16, top: 34, bottom: 34, containLabel: true },
+          tooltip: tooltip({ axisPointer: { type: 'line', lineStyle: { color: T.axis } }, valueFormatter: v => v == null ? '—' : (+v).toFixed(1) }),
+          xAxis: catAxis(g.dates, { boundaryGap: false, axisLabel: { color: T.muted, fontSize: 11, formatter: v => fmtMon(v), interval: i => i === 0 || monthKey(g.dates[i - 1]) !== monthKey(g.dates[i]), hideOverlap: true } }),
+          yAxis: { type: 'value', scale: true, splitLine: { lineStyle: { color: T.split } }, axisLabel: { color: T.muted, fontSize: 11 } },
+          dataZoom: dataZoom('#A259FF'),
+          series: [
+            { name: 'Your portfolio', type: 'line', data: g.portfolio, symbol: 'none', lineStyle: { width: 2.4, color: '#A259FF' }, itemStyle: { color: '#A259FF' }, areaStyle: { color: vgrad('#A259FF', 0.3, 0) } },
+            ...(hasBench ? [{ name: g.name, type: 'line', data: g.benchmark, symbol: 'none', connectNulls: true, lineStyle: { width: 1.6, color: T.net }, itemStyle: { color: T.net } }] : []),
+          ],
+        }));
+        mountTable(document.getElementById('inv-perf'), [
+          { key: 'account', label: 'Account' },
+          { key: 'start', label: 'Start', num: true, html: r => cur(r.start) },
+          { key: 'contributions', label: 'Net contributions', num: true, html: r => signed(r.contributions) },
+          { key: 'income', label: 'Income', num: true, html: r => cur(r.income) },
+          { key: 'fees', label: 'Fees', num: true, html: r => r.fees ? cur(r.fees) : '—' },
+          { key: 'growth', label: 'Growth', num: true, cls: r => r.growth >= 0 ? 'pos' : 'neg', html: r => signed(r.growth) },
+          { key: 'end', label: 'End', num: true, html: r => cur(r.end) },
+          { key: 'cumulative', label: 'Return', num: true, html: r => spct(r.cumulative) },
+          { key: 'annualized', label: 'Annualized', num: true, html: r => r.annualized == null ? '—' : spct(r.annualized) },
+        ], [...d.perf.accounts, { ...d.perf.total, account: 'All accounts' }], { sort: 'end', rowCls: r => r.account === 'All accounts' ? 'total' : '' });
+        if (d.realized.length) mountTable(document.getElementById('inv-real'), [
+          { key: 'year', label: 'Year' },
+          { key: 'proceeds', label: 'Proceeds', num: true, html: r => cur(r.proceeds) },
+          { key: 'cost', label: 'Cost', num: true, html: r => cur(r.cost) },
+          { key: 'gain', label: 'Gain', num: true, cls: r => r.gain >= 0 ? 'pos' : 'neg', html: r => signed(r.gain) },
+        ], d.realized, { sort: 'year' });
+      }
+
+      function income(el) {
+        const inc = d.income, totalInc = sum(inc, x => x.div + x.intr + x.cg);
+        el.innerHTML = `<div class="kpis">
+            ${kpi('k-gold', 'Income over range', cur(totalInc), `${cur(d.trailingIncome)} in the last 12 months`)}
+            ${kpi('k-green', 'Yield on value', d.total ? pct(d.trailingIncome / d.total, true) : '—', 'trailing 12 months')}
+            ${kpi('k-red', 'Trading & account fees', cur(d.tradingFees), 'over range')}
+            ${kpi('k-orange', 'Fund expenses (est.)', cur(d.fundExpenses) + '/yr', `weighted ${(+d.weightedEr).toFixed(2)}% · known for ${pct(d.erCoverage)} of funds`)}
+          </div>
+          <div class="g">
+            ${panel('c8', 'green', 'Dividends and interest by month', chartDiv('inv-inc', 'h300'))}
+            ${panel('c4', 'cyan', 'Top income sources', chartDiv('inv-incsec', 'h300'))}
+          </div>
+          ${d.fees.length ? `<div class="g">${panel('c12', 'pink', 'Fees by month', chartDiv('inv-fees', 'h200'))}</div>` : ''}
+          <div class="note">Fund expenses are taken out of a fund's returns, so they never appear as transactions; the estimate is each fund's value times its expense ratio. Set missing expense ratios on the Holdings tab.</div>`;
+        chart('inv-inc', base({
+          legend: legend(),
+          xAxis: catAxis(inc.map(x => fmtMon(x.m))), yAxis: valAxis(),
+          series: [
+            { name: 'Dividends', type: 'bar', stack: 'i', data: inc.map(x => x.div), itemStyle: { color: '#00E5A0' }, barMaxWidth: 28 },
+            { name: 'Interest', type: 'bar', stack: 'i', data: inc.map(x => x.intr), itemStyle: { color: '#00B4FF' } },
+            { name: 'Capital gain distributions', type: 'bar', stack: 'i', data: inc.map(x => x.cg), itemStyle: { color: '#A259FF', borderRadius: [4, 4, 0, 0] } },
+          ],
+        }));
+        hbar('inv-incsec', d.incomeBySec.slice(0, 10).map(x => ({ name: x.ticker || x.name, value: x.amt, weight: totalInc ? x.amt / totalInc : 0 })));
+        if (d.fees.length) chart('inv-fees', base({
+          xAxis: catAxis(d.fees.map(x => fmtMon(x.m))), yAxis: valAxis(),
+          series: [{ name: 'Fees', type: 'bar', data: d.fees.map(x => x.fees), itemStyle: { color: '#FF4D6D', borderRadius: [4, 4, 0, 0] }, barMaxWidth: 24 }],
+        }));
+      }
+
+      function allocation(el) {
+        const targets = Object.assign({}, d.targets);
+        const hasTargets = Object.keys(targets).length > 0;
+        el.innerHTML = `<div class="g">
+            ${panel('c6', 'violet', 'Current vs. target', chartDiv('inv-drift', 'h300'))}
+            ${panel('c6', 'blue', 'Target allocation', `<div id="inv-tgt"></div><div class="bar" style="margin-top:10px">
+               <span>Alert when a class drifts more than</span> <input type="text" id="tg-th" value="${d.driftThreshold}" style="width:50px"> <span>points</span>
+               <span class="grow"></span><span id="tg-sum" class="note"></span> <button class="btn primary" id="tg-save">Save targets</button></div>`)}
+          </div>
+          <div class="g">
+            ${panel('c4', 'cyan', 'By owner', chartDiv('inv-owner', 'h240'))}
+            ${panel('c4', 'green', 'By sector', chartDiv('inv-sector', 'h240'))}
+            ${panel('c4', 'orange', 'Account tax treatment', '<div id="inv-acct-tax"></div>')}
+          </div>
+          <div class="note">${hasTargets ? 'Positive "to target" means buy that much of the class; negative means it is over target. Directing new contributions to the classes under target rebalances without selling.' :
+            'Set targets here, or run the Investment advisor to get suggested targets for your goals and risk tolerance.'}</div>`;
+        const rows = d.classes.map(c => {
+          const cur0 = d.byClass.find(s => s.name === c.name);
+          return { key: c.key, name: c.name, cur: cur0 ? cur0.weight * 100 : 0, value: cur0 ? cur0.value : 0, tgt: targets[c.key] || 0 };
+        });
+        const drawSum = () => { const t = sum(rows, r => +r.tgt || 0); const s = document.getElementById('tg-sum'); s.textContent = `Total ${t.toFixed(1)}%`; s.style.color = Math.abs(t - 100) > 0.5 && t > 0 ? '#ff5470' : ''; };
+        mountTable(document.getElementById('inv-tgt'), [
+          { key: 'name', label: 'Asset class', html: r => `<span class="dot" style="background:${classColor(r.key, 0)}"></span> ${esc(r.name)}` },
+          { key: 'cur', label: 'Now', num: true, html: r => r.cur.toFixed(1) + '%' },
+          { key: 'tgt', label: 'Target %', num: true, html: r => `<input type="text" data-cls="${r.key}" value="${r.tgt || ''}">` },
+          { key: 'drift', label: 'To target', num: true, html: r => { const dr = d.drift.find(x => x.clsKey === r.key); return dr ? `<span class="${dr.alert ? 'neg' : ''}">${signed(dr.toTarget)}</span>` : '—'; } },
+        ], rows, { unsortable: true, after: tEl => tEl.querySelectorAll('input[data-cls]').forEach(inp => inp.addEventListener('input', () => { rows.find(r => r.key === inp.dataset.cls).tgt = +inp.value || 0; drawSum(); })) });
+        drawSum();
+        document.getElementById('tg-save').onclick = async () => {
+          const t = {}; rows.filter(r => +r.tgt > 0).forEach(r => t[r.key] = +r.tgt);
+          try { await call('saveTargets', 'investments', { targets: t, threshold: +document.getElementById('tg-th').value || null }); S.cache.clear(); toast('Targets saved.', true); render(); }
+          catch (e) { toast(e.message); }
+        };
+        const shown = rows.filter(r => r.cur > 0 || r.tgt > 0);
+        chart('inv-drift', base({
+          legend: legend(),
+          tooltip: tooltip({ valueFormatter: v => v == null ? '—' : (+v).toFixed(1) + '%' }),
+          xAxis: catAxis(shown.map(r => r.name)), yAxis: { type: 'value', splitLine: { lineStyle: { color: T.split } }, axisLabel: { color: T.muted, fontSize: 11, formatter: v => v + '%' } },
+          series: [
+            { name: 'Now', type: 'bar', data: shown.map((r, i) => ({ value: +r.cur.toFixed(2), itemStyle: { color: classColor(r.key, i), borderRadius: [4, 4, 0, 0] } })), barMaxWidth: 26 },
+            { name: 'Target', type: 'bar', data: shown.map(r => +r.tgt || null), barMaxWidth: 26, itemStyle: { color: 'transparent', borderColor: T.text, borderWidth: 1.5, borderType: 'dashed', borderRadius: [4, 4, 0, 0] } },
+          ],
+        }));
+        donut('inv-owner', d.byOwner, null, null);
+        hbar('inv-sector', d.bySector.slice(0, 10));
+        mountTable(document.getElementById('inv-acct-tax'), [
+          { key: 'name', label: 'Account', html: r => `${esc(r.name)}<br><span class="note">${esc(r.institution)}</span>` },
+          { key: 'tax', label: 'Treatment', html: r => `<select data-acct="${r.id}">${d.taxOptions.map(o => `<option value="${o.key}"${o.key === r.tax ? ' selected' : ''}>${esc(o.name)}</option>`).join('')}</select>` },
+        ], d.accounts, { unsortable: true, maxHeight: 240, after: tEl => tEl.querySelectorAll('select[data-acct]').forEach(s => s.addEventListener('change', async () => {
+          try { await call('setTaxTreatment', 'investments', { accountId: +s.dataset.acct, treatment: s.value }); S.cache.clear(); toast('Saved.', true); }
+          catch (e) { toast(e.message); }
+        })) });
+      }
+
+      function retirement(el) {
+        const r = a.retire || {};
+        el.innerHTML = `<div class="g">${panel('c12', 'green', 'Retirement projection', `<div class="bar" id="rt-form">
+              <span>Age</span> <input type="text" id="rt-age" style="width:50px">
+              <span>Retire at</span> <input type="text" id="rt-ret" style="width:50px">
+              <span>Plan to</span> <input type="text" id="rt-end" style="width:50px">
+              <span>Invest monthly</span> <input type="text" id="rt-mon" style="width:80px">
+              <span>Spend yearly</span> <input type="text" id="rt-spend" style="width:90px">
+              <span>Stocks %</span> <input type="text" id="rt-eq" style="width:50px">
+              <button class="btn primary" id="rt-run">Project</button></div>
+              <div id="rt-kpis"></div>${chartDiv('inv-retire', 'h380')}`)}</div>
+          <div class="note">2,000 simulated markets in today's dollars (after inflation), using long-run real returns of about 5% for stocks, 2% for bonds and 0.5% for cash, with typical volatility. Spending is what you'll need from investments after Social Security and pensions.
+            It's a planning aid, not a promise: real markets can do better or worse than any simulation.</div>`;
+        const run = async args => {
+          try {
+            const p = await call('retirement', 'investments', args || {});
+            a.retire = p.inputs;
+            const i = p.inputs;
+            for (const [id, v] of [['rt-age', i.currentAge], ['rt-ret', i.retirementAge], ['rt-end', i.endAge], ['rt-mon', i.monthly], ['rt-spend', i.spending], ['rt-eq', i.stockPercent]]) document.getElementById(id).value = Math.round(v);
+            const ok = p.success >= 0.85 ? 'k-green' : p.success >= 0.7 ? 'k-gold' : 'k-red';
+            document.getElementById('rt-kpis').innerHTML = `<div class="kpis">
+              ${kpi(ok, 'Chance the money lasts', pct(p.success), `to age ${i.endAge}`)}
+              ${kpi('k-blue', `Median at ${i.retirementAge}`, cur(p.median), `10th–90th: ${compact(p.p10)} – ${compact(p.p90)}`)}
+              ${kpi('k-violet', 'First-year withdrawal', p.withdrawal == null ? '—' : pct(p.withdrawal, true), 'of the median balance; ~4% is a common guide')}
+              ${kpi('k-cyan', 'Expected real return', pct(p.expected, true), `volatility ${pct(p.vol)}`)}</div>`;
+            const ys = p.years;
+            chart('inv-retire', base({
+              legend: legend({ data: ['Median', '90th percentile'] }),
+              tooltip: tooltip({ axisPointer: { type: 'line', lineStyle: { color: T.axis } } }),
+              xAxis: catAxis(ys.map(y => y.age), { boundaryGap: false, name: 'Age', nameLocation: 'middle', nameGap: 24, nameTextStyle: { color: T.muted } }),
+              yAxis: valAxis(),
+              grid: { left: 8, right: 16, top: 40, bottom: 28, containLabel: true },
+              series: [
+                { name: '10th percentile', type: 'line', data: ys.map(y => y.p10), symbol: 'none', lineStyle: { width: 0 }, stack: 'band', areaStyle: { color: 'transparent' } },
+                { name: '10th–90th range', type: 'line', data: ys.map(y => y.p90 - y.p10), symbol: 'none', lineStyle: { width: 0 }, stack: 'band', areaStyle: { color: rgba('#00E5A0', 0.18) }, tooltip: { show: false } },
+                { name: 'Median', type: 'line', data: ys.map(y => y.p50), symbol: 'none', lineStyle: { width: 2.6, color: '#00E5A0' }, itemStyle: { color: '#00E5A0' },
+                  markLine: { silent: true, symbol: 'none', lineStyle: { color: T.muted, type: 'dashed' }, label: { color: T.muted, formatter: 'Retire', position: 'insideEndTop' }, data: [{ xAxis: String(i.retirementAge) }] } },
+                { name: '90th percentile', type: 'line', data: ys.map(y => y.p90), symbol: 'none', lineStyle: { width: 1, type: 'dotted', color: T.muted }, itemStyle: { color: T.muted } },
+              ],
+            }));
+          } catch (e) { toast(e.message); }
+        };
+        document.getElementById('rt-run').onclick = () => {
+          const v = id => { const x = document.getElementById(id).value.trim().replace(/[$,]/g, ''); return x === '' ? null : +x; };
+          run({ currentAge: v('rt-age'), retirementAge: v('rt-ret'), endAge: v('rt-end'), monthly: v('rt-mon'), spending: v('rt-spend'), stockPercent: v('rt-eq') });
+        };
+        run(r.currentAge ? { currentAge: r.currentAge, retirementAge: r.retirementAge, endAge: r.endAge, monthly: r.monthly, spending: r.spending, stockPercent: r.stockPercent } : {});
+      }
+
+      function plans(el) {
+        el.innerHTML = `<div class="g">
+            ${panel('c4', 'violet', 'Saved plans', d.plans.length ? '<div id="pl-list"></div>' : empty('No plans yet.'), `<button class="btn primary" data-act="advisor">New plan…</button>`)}
+            ${panel('c8', 'blue', 'Plan', `<div id="pl-body">${d.plans.length ? empty('Choose a plan.') : `<div class="empty">The Investment advisor asks about your goals and risk tolerance, reviews your holdings and writes a plan with a target allocation.<br><br><button class="btn primary" data-act="advisor">Start the Investment advisor</button></div>`}</div>`)}
+          </div>`;
+        el.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => act(b.dataset.act)));
+        if (!d.plans.length) return;
+        const open = async p => {
+          const body = document.getElementById('pl-body');
+          try {
+            const plan = await call('plan', 'investments', { id: p.id });
+            if (!plan) { body.innerHTML = empty('That plan no longer exists.'); return; }
+            body.innerHTML = `<div class="bar">${p.hasTargets ? '<button class="btn primary" id="pl-apply">Use these targets</button>' : ''}<span class="grow"></span><button class="btn" id="pl-del">Delete</button></div>${mdToHtml(plan.markdown)}`;
+            const ap = document.getElementById('pl-apply');
+            if (ap) ap.onclick = async () => { try { await call('applyPlanTargets', 'investments', { id: p.id }); S.cache.clear(); toast('Targets saved from the plan.', true); } catch (e) { toast(e.message); } };
+            document.getElementById('pl-del').onclick = async () => {
+              if (!confirm('Delete this plan?')) return;
+              try { await call('deletePlan', 'investments', { id: p.id }); S.cache.clear(); render(); } catch (e) { toast(e.message); }
+            };
+          } catch (e) { toast(e.message); }
+        };
+        mountTable(document.getElementById('pl-list'), [
+          { key: 'title', label: 'Plan', html: r => `${esc(r.title)}<br><span class="note">${fmtDate(r.created)}</span>` },
+        ], d.plans, { unsortable: true, onClick: open });
+        open(d.plans[0]);
+      }
+
+      function act(k) {
+        if (k === 'manual' || k === 'import' || k === 'settings' || k === 'advisor' || k === 'holdings' || k === 'prices') {
+          if (host) call('action', 'investments', { name: k }).catch(e => toast(e.message));
+          else toast('Opens a Hoard window (demo mode).', true);
+        }
+      }
+      function wire() {
+        wireControls(root, {
+          seg: (name, v) => { if (name === 'tab') { a.tab = v; ctx.rerender(); } else { a.months = +v || 0; reload(); } },
+          act,
+        });
+      }
+    },
+  };
+
   // ================================================================ start
 
   disposeCharts();
@@ -1719,6 +2123,8 @@
       S.today = window.HoardDemo.today;
       const page = (location.hash || '#networth').slice(1);
       if (location.search.includes('light')) applyTheme({ dark: false });
+      const tab = new URLSearchParams(location.search).get('tab');
+      if (tab && S.args[page]) S.args[page].tab = tab;
       show(page);
     };
     document.body.appendChild(s);

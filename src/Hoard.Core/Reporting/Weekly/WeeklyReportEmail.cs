@@ -102,6 +102,15 @@ public static partial class WeeklyReportEmail
                 Para(h, $"<span style=\"color:#b7791f\">At risk:</span> {E(group)} heading for {Money(projected)} against {Money(target)}");
         }
 
+        if (r.Investments is { } inv)
+        {
+            Section(h, "Investments");
+            Para(h, $"Portfolio <b>{Money(inv.Value)}</b>: {Signed(inv.WeekChange)} this week " +
+                    $"({Signed(inv.WeekGrowth)} from the markets{(inv.WeekContributions != 0 ? $", {Signed(inv.WeekContributions)} contributed" : "")}); " +
+                    (inv.YearChange is { } yc ? $"{Signed(yc)} over 12 months. " : "") + (inv.UnrealizedGain is { } ug ? $"Unrealized gain {Signed(ug)} · " : "") + $"{Percent0(inv.EquityShare)} stocks.");
+            foreach (var a in inv.Alerts.Take(5)) Para(h, $"<span style=\"color:#b7791f\">Check:</span> {E(a)}");
+        }
+
         h.Append($"""
             <tr><td style="padding:18px 26px 22px;font-size:11px;color:{Muted};border-top:1px solid {Line}">
               Spending counts the account types ticked for spending reports in Hoard; transfers, income and transactions marked as duplicates are left out.
@@ -126,6 +135,11 @@ public static partial class WeeklyReportEmail
         {
             t.AppendLine().AppendLine("Top merchants:");
             foreach (var m in r.TopMerchants) t.AppendLine($"  {m.Name,-28} {Money(m.Amount),10}  ({m.Count}x)");
+        }
+        if (r.Investments is { } inv)
+        {
+            t.AppendLine().AppendLine($"Investments: {Money(inv.Value)} ({Signed(inv.WeekChange)} this week, {Signed(inv.WeekGrowth)} from the markets{(inv.YearChange is { } y ? $"; {Signed(y)} over 12 months" : "")})");
+            foreach (var a in inv.Alerts.Take(5)) t.AppendLine("  Check: " + a);
         }
         return t.ToString();
     }

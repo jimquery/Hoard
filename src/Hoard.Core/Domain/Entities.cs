@@ -10,7 +10,9 @@ public enum ProviderKind
     Imported = 3,
     /// <summary>One Plaid Item (a bank login linked through Plaid Link).</summary>
     Plaid = 4,
-    // Future: OfxDirectConnect = 5, ...
+    /// <summary>The synthetic "Manual investments" institution: investment accounts whose holdings the user enters (v5).</summary>
+    Manual = 5,
+    // Future: OfxDirectConnect = 6, ...
 }
 
 public enum SyncStatus
@@ -40,6 +42,10 @@ public sealed class Institution
     public DateTime? LastSyncAtUtc { get; set; }
     public SyncStatus LastSyncStatus { get; set; } = SyncStatus.Never;
     public string? LastError { get; set; }
+    /// <summary>Whether this connection's investment data is downloaded (Plaid only).</summary>
+    public InvestmentsStatus InvestmentsStatus { get; set; }
+    public string? InvestmentsError { get; set; }
+    public DateTime? InvestmentsSyncedAtUtc { get; set; }
 }
 
 public sealed class AccountCategory
@@ -84,6 +90,10 @@ public sealed class Account
     public long? PossibleDuplicateOf { get; set; }
     /// <summary>The user said this account is not a duplicate; scans leave it alone from then on.</summary>
     public bool DuplicateDismissed { get; set; }
+    /// <summary>The provider's account subtype (401k, roth, 529, brokerage…); set by the investment sync (v5).</summary>
+    public string? AccountSubtype { get; set; }
+    /// <summary>The user's choice of tax treatment; null means the one implied by <see cref="AccountSubtype"/>.</summary>
+    public TaxTreatment? TaxTreatment { get; set; }
     public DateTime CreatedAtUtc { get; set; }
     public DateTime UpdatedAtUtc { get; set; }
 }

@@ -1,0 +1,65 @@
+<ui:FluentWindow x:Class="Hoard.Desktop.Views.HoldingsEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        xmlns:vm="clr-namespace:Hoard.Desktop.ViewModels"
+        Title="Hoard - Manual investments" Width="860" Height="600" MinWidth="680" MinHeight="420"
+        WindowStartupLocation="CenterOwner" ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <ui:TitleBar Grid.Row="0" Title="{Binding Title}" ShowMaximize="False" ShowMinimize="False"/>
+
+    <StackPanel Grid.Row="1" Margin="20,4,20,8">
+      <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"
+                 Text="For accounts Plaid cannot reach. Enter each holding's ticker (for prices) or name, and the number of shares. Leave the price empty to use the latest downloaded price; for cash, enter the value only. The account's balance becomes the total."/>
+      <!-- New account -->
+      <WrapPanel Visibility="{Binding IsNew, Converter={StaticResource BoolToVis}}">
+        <TextBlock Text="Name" VerticalAlignment="Center" Margin="0,0,8,0"/>
+        <TextBox Text="{Binding AccountName, UpdateSourceTrigger=PropertyChanged}" Width="240" Margin="0,0,16,0"/>
+        <TextBlock Text="Kind" VerticalAlignment="Center" Margin="0,0,8,0"/>
+        <ComboBox ItemsSource="{x:Static vm:HoldingsEditorViewModel.Subtypes}" SelectedItem="{Binding Subtype}" Width="190" Margin="0,0,16,0"/>
+        <TextBlock Text="Owner" VerticalAlignment="Center" Margin="0,0,8,0"/>
+        <ComboBox ItemsSource="{Binding Owners}" SelectedItem="{Binding Owner}" Width="150"/>
+      </WrapPanel>
+      <!-- Existing account -->
+      <StackPanel Orientation="Horizontal" Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}}">
+        <TextBlock Text="Account" VerticalAlignment="Center" Margin="0,0,8,0"/>
+        <ComboBox ItemsSource="{Binding ManualAccounts}" SelectedItem="{Binding SelectedAccount}" Width="320"/>
+      </StackPanel>
+    </StackPanel>
+
+    <DataGrid Grid.Row="2" Margin="20,0,20,8" ItemsSource="{Binding Rows}" AutoGenerateColumns="False" CanUserAddRows="False"
+              HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="Ticker" Binding="{Binding Ticker, UpdateSourceTrigger=LostFocus}" Width="100"/>
+        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*"/>
+        <DataGridTextColumn Header="Shares" Binding="{Binding Quantity, StringFormat=0.####}" Width="100"/>
+        <DataGridTextColumn Header="Price" Binding="{Binding Price, StringFormat=0.####, TargetNullValue=''}" Width="100"/>
+        <DataGridTextColumn Header="Value" Binding="{Binding Value, StringFormat=0.##, TargetNullValue=''}" Width="110"/>
+        <DataGridTextColumn Header="Cost basis" Binding="{Binding CostBasis, StringFormat=0.##, TargetNullValue=''}" Width="110"/>
+        <DataGridTemplateColumn Width="44">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <ui:Button Icon="{ui:SymbolIcon Delete24}" Padding="4" ToolTip="Remove this holding"
+                         Command="{Binding DataContext.RemoveRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"/>
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+      </DataGrid.Columns>
+    </DataGrid>
+
+    <DockPanel Grid.Row="3" Margin="20,0,20,16">
+      <ui:Button DockPanel.Dock="Left" Content="Add holding" Icon="{ui:SymbolIcon Add24}" Command="{Binding AddRowCommand}"/>
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <ui:Button Content="Save" Appearance="Primary" Click="OnSaveClick" Margin="0,0,8,0" Width="100"/>
+        <ui:Button Content="Cancel" IsCancel="True" Width="100"/>
+      </StackPanel>
+      <TextBlock Text="{Binding Status}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="12,0"/>
+    </DockPanel>
+  </Grid>
+</ui:FluentWindow>

@@ -127,6 +127,9 @@
         <ListBoxItem Tag="Budget">
           <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource BrandNavBudget}" Style="{StaticResource RailIcon}"/><TextBlock Text="Budget" VerticalAlignment="Center"/></StackPanel>
         </ListBoxItem>
+        <ListBoxItem Tag="Investments">
+          <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource BrandNavInvestments}" Style="{StaticResource RailIcon}"/><TextBlock Text="Investments" VerticalAlignment="Center"/></StackPanel>
+        </ListBoxItem>
         <ListBoxItem Tag="Reports">
           <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource BrandNavReports}" Style="{StaticResource RailIcon}"/><TextBlock Text="Reports" VerticalAlignment="Center"/></StackPanel>
         </ListBoxItem>
@@ -148,6 +151,7 @@
           <views:AccountsView x:Name="AccountsPage" Visibility="Collapsed"/>
           <views:TransactionsView x:Name="TransactionsPage" Visibility="Collapsed"/>
           <views:BudgetView x:Name="BudgetPage" DataContext="{Binding Budget}" Visibility="Collapsed"/>
+          <views:InvestmentsView x:Name="InvestmentsPage" DataContext="{Binding Investments}" Visibility="Collapsed"/>
           <views:ReportsView x:Name="ReportsPage" DataContext="{Binding Reports}" Visibility="Collapsed"/>
           <views:AdvisorView x:Name="AdvisorPage" DataContext="{Binding Advisor}" Visibility="Collapsed"/>
           <views:SettingsView x:Name="SettingsPage" DataContext="{Binding Settings}" Visibility="Collapsed"/>

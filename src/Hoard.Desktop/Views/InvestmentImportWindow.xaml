@@ -1,0 +1,36 @@
+<ui:FluentWindow x:Class="Hoard.Desktop.Views.InvestmentImportWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Title="Hoard - Import investment file" Width="720" Height="460" MinWidth="560" MinHeight="380"
+        WindowStartupLocation="CenterOwner" ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <ui:TitleBar Grid.Row="0" Title="Import a positions or activity file" ShowMaximize="False" ShowMinimize="False"/>
+    <StackPanel Grid.Row="1" Margin="20,4,20,8">
+      <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,12"
+                 Text="Most brokerages (Fidelity, Schwab, Vanguard, Empower…) export positions and activity as CSV. Activity files add history older than Plaid's 24 months; a positions file sets an account's holdings (use it for accounts Plaid cannot reach)."/>
+      <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+        <ui:Button Content="Choose file…" Icon="{ui:SymbolIcon FolderOpen24}" Click="OnChooseClick" Margin="0,0,12,0"/>
+        <TextBlock Text="{Binding FileName}" VerticalAlignment="Center"/>
+      </StackPanel>
+      <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+      <TextBlock Text="{Binding Problems}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+      <StackPanel Orientation="Horizontal">
+        <TextBlock Text="Into account" VerticalAlignment="Center" Margin="0,0,8,0"/>
+        <ComboBox ItemsSource="{Binding Accounts}" SelectedItem="{Binding Account}" Width="420"/>
+      </StackPanel>
+    </StackPanel>
+    <DockPanel Grid.Row="2" Margin="20,0,20,16">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <ui:Button Content="Import" Appearance="Primary" IsEnabled="{Binding CanImport}" Click="OnImportClick" Margin="0,0,8,0" Width="100"/>
+        <ui:Button Content="Cancel" IsCancel="True" Width="100"/>
+      </StackPanel>
+      <TextBlock Text="{Binding Status}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+    </DockPanel>
+  </Grid>
+</ui:FluentWindow>

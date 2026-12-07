@@ -54,6 +54,8 @@ public interface IInstitutionRepository
     Task DeleteAsync(long id, CancellationToken ct = default);
     Task SaveCredentialAsync(long institutionId, SealedSecret sealedSecret, CancellationToken ct = default);
     Task<SealedSecret?> GetCredentialAsync(long institutionId, CancellationToken ct = default);
+    /// <summary>Records whether the connection's investment data is downloaded; <paramref name="syncedAtUtc"/> null keeps the last time.</summary>
+    Task SetInvestmentsStatusAsync(long id, InvestmentsStatus status, string? error, DateTime? syncedAtUtc = null, CancellationToken ct = default);
 }
 
 public sealed class InstitutionRepository : IInstitutionRepository
@@ -61,7 +63,7 @@ public sealed class InstitutionRepository : IInstitutionRepository
     private readonly IDbConnectionFactory _f;
     public InstitutionRepository(IDbConnectionFactory f) => _f = f;
 
-    private const string Cols = "id, name, provider, is_enabled, created_at_utc, last_sync_at_utc, last_sync_status, last_error";
+    private const string Cols = "id, name, provider, is_enabled, created_at_utc, last_sync_at_utc, last_sync_status, last_error, investments_status, investments_error, investments_synced_at_utc";
 
     public async Task<IReadOnlyList<Institution>> ListAsync(CancellationToken ct = default)
     {
@@ -126,6 +128,17 @@ public sealed class InstitutionRepository : IInstitutionRepository
         return await c.QuerySingleOrDefaultAsync<SealedSecret>(
             "SELECT key_version AS KeyVersion, nonce AS Nonce, ciphertext AS Ciphertext, tag AS Tag FROM institution_credentials WHERE institution_id = @institutionId",
             new { institutionId });
+    }
+
+    public async Task SetInvestmentsStatusAsync(long id, InvestmentsStatus status, string? error, DateTime? syncedAtUtc = null, CancellationToken ct = default)
+    {
+        using var c = await _f.OpenAsync(ct);
+        await c.ExecuteAsync("""
+            UPDATE institutions
+               SET investments_status = @status, investments_error = @error,
+                   investments_synced_at_utc = COALESCE(@syncedAtUtc, investments_synced_at_utc)
+             WHERE id = @id
+            """, new { id, status = (int)status, error = error is { Length: > 500 } ? error[..500] : error, syncedAtUtc });
     }
 }
 

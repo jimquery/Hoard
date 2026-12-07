@@ -19,9 +19,26 @@ public sealed class HoardSettings
     public EmailSettings Email { get; set; } = new();
     public WeeklyReportSettings WeeklyReport { get; set; } = new();
     public UpdateSettings Updates { get; set; } = new();
+    public InvestmentSettings Investments { get; set; } = new();
 }
 
 /// <summary>Checking GitHub for new Hoard releases, and installing them, from the desktop app.</summary>
+/// <summary>Investment data (v5).</summary>
+public sealed class InvestmentSettings
+{
+    /// <summary>Download daily closing prices for held tickers (only the ticker symbols leave the PC).</summary>
+    public bool PriceHistoryEnabled { get; set; } = true;
+    public DateTime? LastPriceRefreshUtc { get; set; }
+    /// <summary>Drift (percentage points) from a target allocation that raises an alert.</summary>
+    public decimal DriftAlertThreshold { get; set; } = 5m;
+    /// <summary>Retirement projection inputs (the user's, kept between visits).</summary>
+    public int? RetirementAge { get; set; }
+    public decimal? AnnualSpendingInRetirement { get; set; }
+    public decimal? MonthlyContribution { get; set; }
+    /// <summary>Include an investments section in the weekly email.</summary>
+    public bool IncludeInWeeklyEmail { get; set; } = true;
+}
+
 public sealed class UpdateSettings
 {
     /// <summary>Check for a new release when the desktop app starts and once a day while it runs.</summary>

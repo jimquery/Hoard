@@ -219,3 +219,14 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .ms-i input { accent-color: #a259ff; margin: 0; }
 .ms-n { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ms-c { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+
+/* Investments: plan Markdown, totals rows */
+.md { line-height: 1.55; font-size: 13px; }
+.md h2 { font-size: 18px; margin: 14px 0 6px; } .md h3 { font-size: 15px; margin: 12px 0 4px; } .md h4 { font-size: 13px; margin: 10px 0 4px; }
+.md p { margin: 6px 0; } .md ul, .md ol { margin: 6px 0; padding-left: 22px; } .md li { margin: 2px 0; }
+.md hr { border: 0; border-top: 1px solid var(--border); margin: 14px 0; }
+.md code { background: var(--input); padding: 0 4px; border-radius: 4px; }
+.md .md-t, .md table { margin: 8px 0; width: auto; }
+.tbl tr.total td { font-weight: 700; border-top: 1px solid var(--border); }
+.tbl td .neg, .neg { color: #ff5470; }
+a.lnk { cursor: pointer; }

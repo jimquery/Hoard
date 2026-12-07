@@ -26,7 +26,7 @@ public sealed class DemoDataSeeder
         _today = today ?? DateOnly.FromDateTime(DateTime.Today);
     }
 
-    public sealed record SeedSummary(int Members, int Institutions, int Accounts, int Transactions, int Snapshots);
+    public sealed record SeedSummary(int Members, int Institutions, int Accounts, int Transactions, int Snapshots, int InvestmentTransactions = 0);
 
     public async Task<SeedSummary> SeedAsync(IProgress<string>? progress = null, CancellationToken ct = default)
     {
@@ -131,7 +131,11 @@ public sealed class DemoDataSeeder
         progress?.Report("Balance history…");
         var snapshots = await SeedSnapshotsAsync(accounts, transactions, seeded, start, ct);
 
-        return new SeedSummary(4, 8, seeded.Count, txCount, snapshots);
+        progress?.Report("Investment portfolios…");
+        var investmentTx = await new DemoInvestmentSeeder(new InvestmentRepository(_factory), _today)
+            .SeedAsync(seeded.ToDictionary(a => a.Name, a => (a.Id, a.FinalBalance)), ct);
+
+        return new SeedSummary(4, 8, seeded.Count, txCount, snapshots, investmentTx);
     }
 
     private sealed record SeededAccount(long Id, string Name, decimal FinalBalance, decimal MonthlyDrift, bool TrackTransactions);

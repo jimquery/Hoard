@@ -78,7 +78,7 @@ public sealed record PlaidLinkStatus(PlaidLinkState State, string? PublicToken, 
 /// Plaid amounts are positive for money leaving an account and its credit/loan balances are positive amounts owed;
 /// Hoard (like SimpleFIN) uses the opposite signs, so both are flipped here and nowhere else.
 /// </summary>
-public sealed class PlaidClient
+public sealed partial class PlaidClient
 {
     public const string ClientName = "Hoard";
     /// <summary>Plaid's maximum page size for /transactions/get.</summary>
@@ -92,9 +92,13 @@ public sealed class PlaidClient
 
     /// <summary>
     /// Starts a Hosted Link session. With <paramref name="accessToken"/> it is update mode: the user re-authenticates an
-    /// existing Item (after ITEM_LOGIN_REQUIRED) and no new token is issued.
+    /// existing Item (after ITEM_LOGIN_REQUIRED) and no new token is issued; with <paramref name="addInvestments"/> as
+    /// well, the user is asked to share the Item's investment data (v5's per-institution "Add investment data").
+    /// A new Item asks for Transactions and, where the institution has it, Investments (an optional product: an
+    /// institution without investment accounts still links).
     /// </summary>
-    public async Task<PlaidLinkSession> CreateHostedLinkAsync(PlaidAppKeys keys, string clientUserId, string? accessToken = null, CancellationToken ct = default)
+    public async Task<PlaidLinkSession> CreateHostedLinkAsync(PlaidAppKeys keys, string clientUserId, string? accessToken = null, CancellationToken ct = default,
+        bool addInvestments = false)
     {
         var body = new JsonObject
         {
@@ -107,11 +111,13 @@ public sealed class PlaidClient
         if (accessToken is null)
         {
             body["products"] = new JsonArray("transactions");
+            body["optional_products"] = new JsonArray("investments");
             body["transactions"] = new JsonObject { ["days_requested"] = DaysRequested };
         }
         else
         {
             body["access_token"] = accessToken;
+            if (addInvestments) body["additional_consented_products"] = new JsonArray("investments");
         }
 
         var resp = await PostAsync(keys, "link/token/create", body, ct);
@@ -194,7 +200,7 @@ public sealed class PlaidClient
         return Str(resp["institution"], "name");
     }
 
-    /// <summary>Revokes the access token and deletes the Item at Plaid (frees one of a Trial plan's Items).</summary>
+    /// <summary>Revokes the access token and deletes the Item at Plaid. (On the Trial plan this does not free one of its 10 Items.)</summary>
     public Task RemoveItemAsync(PlaidAppKeys keys, string accessToken, CancellationToken ct = default) =>
         PostAsync(keys, "item/remove", new JsonObject { ["access_token"] = accessToken }, ct);
 
@@ -236,6 +242,15 @@ public sealed class PlaidClient
             {
                 throw new ProviderException("Plaid is still preparing this institution's transaction history (this can take a few minutes after linking). Sync again shortly.", inner: ex);
             }
+            catch (PlaidApiException ex) when (offset == 0 && !ex.IsAuthFailure)
+            {
+                // A brokerage or retirement login (LPL, Vanguard...): Plaid's Transactions product has little to offer
+                // and some institutions fail it outright. Keep the accounts and balances; buys, sells and dividends
+                // come from the investment download that follows.
+                if (await InvestmentOnlyAccountsAsync(keys, cred.AccessToken, ct) is not { } investmentAccounts) throw;
+                accounts = investmentAccounts.ToList();
+                break;
+            }
 
             accounts ??= ParseAccounts(resp).ToList();
             var page = resp["transactions"] as JsonArray ?? [];
@@ -263,6 +278,20 @@ public sealed class PlaidClient
             BalanceDateUtc: asOf,
             Transactions: byAccount[a.AccountId].ToList())).ToList();
         return new ProviderAccountSet(result, []);
+    }
+
+    /// <summary>The Item's accounts when every one of them is an investment account; null otherwise or when that is unknown.</summary>
+    private async Task<IReadOnlyList<PlaidAccountInfo>?> InvestmentOnlyAccountsAsync(PlaidAppKeys keys, string accessToken, CancellationToken ct)
+    {
+        try
+        {
+            var accounts = await GetAccountsAsync(keys, accessToken, ct);
+            return accounts.Count > 0 && accounts.All(a => a.Type == "investment") ? accounts : null;
+        }
+        catch (PlaidApiException)
+        {
+            return null; // report the original error
+        }
     }
 
     /// <summary>"Plaid Checking ••1234": the account name with its mask, the way banks and SimpleFIN usually show it.</summary>
@@ -318,7 +347,35 @@ public sealed class PlaidClient
             IsPending: t["pending"]?.GetValueKind() == JsonValueKind.True));
     }
 
-    private async Task<JsonNode> PostAsync(PlaidAppKeys keys, string path, JsonObject body, CancellationToken ct)
+    /// <summary>Calls that only read, so repeating one is harmless.</summary>
+    private static readonly HashSet<string> ReadOnlyPaths = new(StringComparer.Ordinal)
+    {
+        "accounts/get", "transactions/get", "investments/holdings/get", "investments/transactions/get", "institutions/get_by_id", "link/token/get",
+    };
+
+    /// <summary>
+    /// Waits before each retry of a read-only call that failed on Plaid's side (INTERNAL_SERVER_ERROR and the like).
+    /// Settable for tests.
+    /// </summary>
+    public TimeSpan[] RetryDelays { get; set; } = [TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(6)];
+
+    internal async Task<JsonNode> PostAsync(PlaidAppKeys keys, string path, JsonObject body, CancellationToken ct)
+    {
+        var retries = ReadOnlyPaths.Contains(path) ? RetryDelays : [];
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return await PostOnceAsync(keys, path, body, ct);
+            }
+            catch (PlaidApiException ex) when (ex.IsTransient && attempt < retries.Length)
+            {
+                await Task.Delay(retries[attempt], ct);
+            }
+        }
+    }
+
+    private async Task<JsonNode> PostOnceAsync(PlaidAppKeys keys, string path, JsonObject body, CancellationToken ct)
     {
         body["client_id"] = keys.ClientId;
         body["secret"] = keys.Secret;
@@ -339,10 +396,10 @@ public sealed class PlaidClient
     internal static string? Str(JsonNode? n, string name) =>
         n?[name] is JsonValue v && v.GetValueKind() == JsonValueKind.String ? v.GetValue<string>() : null;
 
-    private static decimal? Dec(JsonNode? n, string name) =>
+    internal static decimal? Dec(JsonNode? n, string name) =>
         n?[name] is JsonValue v && v.GetValueKind() == JsonValueKind.Number ? v.GetValue<decimal>() : null;
 
-    private static DateTime? Day(JsonNode n, string name) =>
+    internal static DateTime? Day(JsonNode n, string name) =>
         Str(n, name) is { } s && DateTime.TryParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture,
             DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var d)
             ? DateTime.SpecifyKind(d, DateTimeKind.Utc) : null;
@@ -363,12 +420,28 @@ public sealed class PlaidApiException : Exception
 
     public string? ErrorType { get; }
     public string? ErrorCode { get; }
+    /// <summary>The Plaid endpoint that failed, e.g. transactions/get.</summary>
+    public string Path { get; }
+    /// <summary>Plaid's request id: what Plaid support asks for.</summary>
+    public string? RequestId { get; }
+    public int HttpStatus { get; }
     public bool IsAuthFailure => ErrorCode is not null && AuthCodes.Contains(ErrorCode);
 
-    private PlaidApiException(string message, string? type, string? code) : base(message)
+    /// <summary>
+    /// A failure at Plaid or between Plaid and the institution that the same request may not hit again
+    /// (INTERNAL_SERVER_ERROR, rate limits, HTTP 5xx). Plaid's error docs say to retry these.
+    /// </summary>
+    public bool IsTransient => ErrorCode is "INTERNAL_SERVER_ERROR" or "PLANNED_MAINTENANCE"
+        || ErrorType is "RATE_LIMIT_EXCEEDED"
+        || (ErrorCode is null && HttpStatus >= 500);
+
+    private PlaidApiException(string message, string? type, string? code, string path, string? requestId, int status) : base(message)
     {
         ErrorType = type;
         ErrorCode = code;
+        Path = path;
+        RequestId = requestId;
+        HttpStatus = status;
     }
 
     public static PlaidApiException From(JsonNode? json, int status, string path)
@@ -377,6 +450,7 @@ public sealed class PlaidApiException : Exception
         var code = PlaidClient.Str(json, "error_code");
         var display = PlaidClient.Str(json, "display_message");
         var message = PlaidClient.Str(json, "error_message");
+        var requestId = PlaidClient.Str(json, "request_id");
         var hint = code switch
         {
             "ITEM_LOGIN_REQUIRED" or "PENDING_EXPIRATION" => " Use Institutions › Reconnect to sign in to the bank again through Plaid.",
@@ -386,8 +460,11 @@ public sealed class PlaidApiException : Exception
         };
         var text = code is null
             ? $"Plaid {path} failed with HTTP {status}."
-            : $"Plaid {code}: {display ?? message ?? "request failed"}.{hint}";
-        return new PlaidApiException(text, type, code);
+            : $"Plaid {code}: {(display ?? message ?? "request failed").TrimEnd('.')}.{hint}";
+        // Errors on Plaid's side say which call failed and carry the request id, for a report to Plaid support.
+        if (code is null || type is "API_ERROR" or "INSTITUTION_ERROR" or "RATE_LIMIT_EXCEEDED")
+            text += $" (Plaid {path}{(requestId is null ? "" : $", request id {requestId}")})";
+        return new PlaidApiException(text, type, code, path, requestId, status);
     }
 }
 

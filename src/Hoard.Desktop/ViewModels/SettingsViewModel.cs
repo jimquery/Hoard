@@ -22,9 +22,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>Update checks and installs (Settings › Updates).</summary>
     public AppUpdater Updater { get; }
 
-    public SettingsViewModel(HoardSettings settings, ThemeService theme, ISecretProtector protector, SmtpEmailSender email, AppUpdater updater)
+    /// <summary>Settings › Investments (v5).</summary>
+    public InvestmentSettingsViewModel Investments { get; }
+
+    public SettingsViewModel(HoardSettings settings, ThemeService theme, ISecretProtector protector, SmtpEmailSender email, AppUpdater updater,
+        InvestmentSettingsViewModel investments)
     {
         Updater = updater;
+        Investments = investments;
         _settings = settings;
         _theme = theme;
         _protector = protector;

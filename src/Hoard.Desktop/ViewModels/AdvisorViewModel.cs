@@ -30,7 +30,7 @@ public sealed record AdvisorPrompt(string Title, string Question);
 public sealed partial class AdvisorViewModel : ObservableObject
 {
     // Claude Opus 5.5 list prices per million tokens, for the cost estimate under each answer.
-    private const decimal InputPrice = 4.00m, OutputPrice = 20.00m, CacheReadPrice = 0.20m, CacheWritePrice = 5.00m;
+    internal const decimal InputPrice = 4.00m, OutputPrice = 20.00m, CacheReadPrice = 0.20m, CacheWritePrice = 5.00m;
 
     private readonly AdvisorService _service;
     private AdvisorAgent? _agent;

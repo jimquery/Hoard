@@ -202,6 +202,89 @@ public sealed class PlaidClientHttpTests
         Assert.True(ex.IsAuthFailure);
         Assert.Contains("Reconnect", ex.Message);
     }
+
+    private const string InternalError =
+        """{ "error_type": "API_ERROR", "error_code": "INTERNAL_SERVER_ERROR", "error_message": "an unexpected error occurred", "request_id": "req-42" }""";
+
+    private const string BrokerageAccounts = """
+        { "accounts": [ { "account_id": "ira", "name": "IRA", "mask": "1111", "type": "investment", "subtype": "ira", "balances": { "current": 52000, "iso_currency_code": "USD" } },
+                        { "account_id": "brk", "name": "Brokerage", "mask": "2222", "type": "investment", "subtype": "brokerage", "balances": { "current": 18000, "iso_currency_code": "USD" } } ] }
+        """;
+
+    private static PlaidClient NoWaitClient(StubHandler handler) => new(new HttpClient(handler)) { RetryDelays = [TimeSpan.Zero, TimeSpan.Zero] };
+
+    [Fact]
+    public async Task InternalServerError_IsRetried_ThenSucceeds()
+    {
+        var calls = 0;
+        var handler = new StubHandler((_, _) => ++calls == 1
+            ? (HttpStatusCode.InternalServerError, InternalError)
+            : (HttpStatusCode.OK, """{ "accounts": [ { "account_id": "a", "name": "Checking", "type": "depository", "balances": { "current": 1 } } ], "transactions": [], "total_transactions": 0 }"""));
+
+        var set = await NoWaitClient(handler).GetTransactionsAsync(Cred, new FetchRequest(null, null, false));
+
+        Assert.Equal(2, handler.Calls.Count);
+        Assert.Single(set.Accounts);
+    }
+
+    [Fact]
+    public async Task InternalServerError_ThatPersists_SaysWhichCallFailed_AndGivesTheRequestId()
+    {
+        var handler = new StubHandler((path, _) => path == "accounts/get"
+            ? (HttpStatusCode.OK, """{ "accounts": [ { "account_id": "a", "name": "Checking", "type": "depository", "balances": { "current": 1 } } ] }""")
+            : (HttpStatusCode.InternalServerError, InternalError));
+        var provider = new PlaidProvider(NoWaitClient(handler));
+
+        var ex = await Assert.ThrowsAsync<ProviderException>(() => provider.FetchAsync(Cred.ToJson(), new FetchRequest(null, null, false)));
+
+        Assert.Equal(3, handler.Calls.Count(c => c.Path == "transactions/get")); // first try + 2 retries
+        Assert.Contains("INTERNAL_SERVER_ERROR", ex.Message);
+        Assert.Contains("transactions/get", ex.Message);
+        Assert.Contains("req-42", ex.Message);
+        Assert.False(ex.IsAuthFailure);
+    }
+
+    [Fact]
+    public async Task UserFixableErrors_AreNotRetried()
+    {
+        var handler = new StubHandler((_, _) => (HttpStatusCode.BadRequest,
+            """{ "error_type": "ITEM_ERROR", "error_code": "ITEM_LOGIN_REQUIRED", "error_message": "login required" }"""));
+        await Assert.ThrowsAsync<PlaidApiException>(() => NoWaitClient(handler).GetTransactionsAsync(Cred, new FetchRequest(null, null, false)));
+        Assert.Single(handler.Calls);
+    }
+
+    [Fact]
+    public async Task BrokerageLogin_WhoseTransactionsFail_StillReturnsItsAccountsAndBalances()
+    {
+        var handler = new StubHandler((path, _) => path == "accounts/get"
+            ? (HttpStatusCode.OK, BrokerageAccounts)
+            : (HttpStatusCode.InternalServerError, InternalError));
+
+        var set = await NoWaitClient(handler).GetTransactionsAsync(Cred, new FetchRequest(null, null, false));
+
+        Assert.Equal([52000m, 18000m], set.Accounts.Select(a => a.Balance));
+        Assert.All(set.Accounts, a => Assert.Empty(a.Transactions));
+    }
+
+    [Fact]
+    public async Task InvestmentActivityFailure_KeepsTheHoldings()
+    {
+        var handler = new StubHandler((path, _) => path switch
+        {
+            "investments/holdings/get" => (HttpStatusCode.OK, """
+                { "accounts": [ { "account_id": "ira", "name": "IRA", "type": "investment", "subtype": "ira", "balances": { "current": 1000 } } ],
+                  "securities": [ { "security_id": "s1", "ticker_symbol": "VTI", "name": "Vanguard Total Stock Market ETF", "type": "etf", "close_price": 250 } ],
+                  "holdings": [ { "account_id": "ira", "security_id": "s1", "quantity": 4, "institution_price": 250, "institution_value": 1000 } ] }
+                """),
+            _ => (HttpStatusCode.InternalServerError, InternalError),
+        });
+
+        var data = await NoWaitClient(handler).GetInvestmentsAsync(Cred, new DateOnly(2025, 1, 1), new DateOnly(2026, 12, 1));
+
+        Assert.Single(data.Holdings);
+        Assert.Empty(data.Transactions);
+        Assert.Contains("investments/transactions/get", data.ActivityError);
+    }
 }
 
 public sealed class HandoverMatcherTests

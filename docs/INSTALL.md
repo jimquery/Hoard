@@ -66,6 +66,15 @@ Each SimpleFIN token covers every bank you connected at the Bridge, so one insti
 If you ever remove and re-add a bank at the Bridge, Hoard will notice the re-issued account ids and offer to merge
 the duplicates (see the user guide, *Merge duplicate accounts*).
 
+### Investment data (Hoard 5)
+
+Brokerage and retirement accounts linked through Plaid can share their holdings and investment activity. Plaid's
+Trial and paid plans include the Investments product. New Plaid links ask for it automatically; for an institution
+linked before Hoard 5, open **Settings › Investments** and click **Add investment data**, which opens Plaid Link in
+your browser to allow it once. Accounts Plaid cannot reach can be added by hand or imported from a brokerage CSV on
+the **Investments** page. Daily prices come from Yahoo Finance's free chart service with no key (only ticker symbols are
+sent); turn this off in Settings › Investments if you prefer.
+
 ## 4. Optional: home valuations (RentCast)
 
 To track the value of a house automatically, get a free API key from [RentCast](https://app.rentcast.io) (the

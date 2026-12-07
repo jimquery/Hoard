@@ -27,8 +27,12 @@ public sealed class ReportDashboardData
     private const int MaxStackedSeries = 12;
     private const string OtherTypesName = "All other types";
 
-    public ReportDashboardData(ReportingService reports, IReportRepository repo, IAccountRepository accounts, BudgetService budget, IInstitutionRepository institutions)
+    private readonly Hoard.Core.Investments.PortfolioService? _portfolio;
+
+    public ReportDashboardData(ReportingService reports, IReportRepository repo, IAccountRepository accounts, BudgetService budget, IInstitutionRepository institutions,
+        Hoard.Core.Investments.PortfolioService? portfolio = null)
     {
+        _portfolio = portfolio;
         _institutions = institutions;
         _reports = reports;
         _repo = repo;
@@ -60,6 +64,30 @@ public sealed class ReportDashboardData
     /// accounts that match the filters (each null or empty = any) and the chosen months: net worth over time, monthly
     /// income and expenses, and each spending transaction.
     /// </summary>
+    /// <summary>The home page's portfolio tiles (v5); null when there are no holdings, so the panels stay hidden.</summary>
+    private async Task<object?> InvestmentSummaryAsync()
+    {
+        if (_portfolio is null) return null;
+        try
+        {
+            var r = await _portfolio.BuildAsync(DateOnly.FromDateTime(DateTime.Today).AddMonths(-12));
+            if (r.IsEmpty || r.Holdings.Count == 0) return null;
+            return new
+            {
+                total = r.TotalValue, gain = r.UnrealizedGain, changeMonth = r.ChangeMonth, changeYear = r.ChangeYear, equity = r.EquityShare,
+                annualized = r.Total.AnnualizedReturn, income = r.TrailingYearIncome,
+                byClass = r.ByAssetClass.Select(x => new { name = x.Name, value = x.Value, key = Hoard.Core.Domain.AssetClasses.All.FirstOrDefault(c => Hoard.Core.Domain.AssetClasses.Label(c) == x.Name).ToString() }),
+                alerts = r.Drift.Count(d => d.Alert),
+                concentration = r.Concentration.Count,
+            };
+        }
+        catch (Exception ex)
+        {
+            Services.ErrorLog.Write(ex, "Dashboard investments");
+            return null;
+        }
+    }
+
     private async Task<object> HomeAsync(DateOnly? fromArg, DateOnly? toArg, IReadOnlySet<string>? people, IReadOnlySet<string>? banks, IReadOnlySet<string>? institutionNames)
     {
         var today = DateOnly.FromDateTime(DateTime.Today);
@@ -112,8 +140,10 @@ public sealed class ReportDashboardData
         }
 
         var lastSync = institutions.Where(i => i.LastSyncAtUtc is not null).Select(i => i.LastSyncAtUtc).Max();
+        var investments = await InvestmentSummaryAsync();
         return new
         {
+            investments,
             from = fromMonth,
             to = toMonth,
             end,

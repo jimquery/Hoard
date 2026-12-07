@@ -150,7 +150,7 @@ public sealed record AccountFilterOption(long Id, string Label, long? TypeId)
     public override string ToString() => Label;
 }
 
-public enum AppPage { Dashboard, Institutions, Accounts, Transactions, Budget, Reports, Advisor, Settings }
+public enum AppPage { Dashboard, Institutions, Accounts, Transactions, Budget, Investments, Reports, Advisor, Settings }
 
 public sealed partial class MainViewModel : ObservableObject
 {
@@ -184,9 +184,13 @@ public sealed partial class MainViewModel : ObservableObject
         DashboardViewModel dashboard,
         SettingsViewModel settings,
         BudgetViewModel budget,
-        AdvisorViewModel advisor)
+        AdvisorViewModel advisor,
+        InvestmentsViewModel investments)
     {
         Reports = reports;
+        Investments = investments;
+        Investments.OpenSettings = () => CurrentPage = AppPage.Settings;
+        Investments.DataChanged += () => { DashboardNeedsRefresh = true; ReportsNeedRefresh = true; };
         Budget = budget;
         Advisor = advisor;
         Reports.ShowTransactions = ShowTransactionsAsync;
@@ -197,11 +201,13 @@ public sealed partial class MainViewModel : ObservableObject
         Dashboard.ShowTransactions = ShowTransactionsAsync;
         Dashboard.OpenReport = page =>
         {
+            if (page == InvestmentsViewModel.Page) { CurrentPage = AppPage.Investments; return; }
             var tab = Array.IndexOf(ReportsViewModel.DashboardPages, page);
             if (tab >= 0) Reports.SelectedReportIndex = tab;
             CurrentPage = AppPage.Reports;
         };
         Settings = settings;
+        Settings.Investments.DataChanged += MarkDataChanged;
         _institutions = institutions;
         _accounts = accounts;
         _transactions = transactions;
@@ -225,6 +231,9 @@ public sealed partial class MainViewModel : ObservableObject
     public ReportsViewModel Reports { get; }
     public BudgetViewModel Budget { get; }
     public AdvisorViewModel Advisor { get; }
+    public InvestmentsViewModel Investments { get; }
+    /// <summary>Set whenever data changed; the Investments page reloads on next activation.</summary>
+    public bool InvestmentsNeedRefresh { get; set; } = true;
     /// <summary>Set whenever data changed; the Budget page reloads on next activation.</summary>
     public bool BudgetNeedsRefresh { get; set; } = true;
 
@@ -255,6 +264,7 @@ public sealed partial class MainViewModel : ObservableObject
             if (page == AppPage.Dashboard && DashboardNeedsRefresh) { DashboardNeedsRefresh = false; await Dashboard.LoadAsync(); }
             if (page == AppPage.Reports && ReportsNeedRefresh) { ReportsNeedRefresh = false; await Reports.LoadAllAsync(); }
             if (page == AppPage.Budget && BudgetNeedsRefresh) { BudgetNeedsRefresh = false; await Budget.LoadAsync(); }
+            if (page == AppPage.Investments && InvestmentsNeedRefresh) { InvestmentsNeedRefresh = false; await Investments.LoadAsync(); }
         }
         catch (Exception ex) { StatusMessage = ex.Message; }
     }
@@ -340,6 +350,7 @@ public sealed partial class MainViewModel : ObservableObject
         ReportsNeedRefresh = true;
         DashboardNeedsRefresh = true;
         BudgetNeedsRefresh = true;
+        InvestmentsNeedRefresh = true;
         if (CurrentPage == AppPage.Budget) _ = OnPageActivatedAsync(AppPage.Budget);
         if (CurrentPage == AppPage.Dashboard) _ = OnPageActivatedAsync(AppPage.Dashboard);
         if (CurrentPage == AppPage.Reports) _ = OnPageActivatedAsync(AppPage.Reports);

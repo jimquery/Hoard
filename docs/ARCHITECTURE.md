@@ -126,7 +126,7 @@ No new tables. `ReportRepository` runs read-only aggregations (pending transacti
 - `accounts.display_name` (user override; every query returns `COALESCE(NULLIF(display_name,''), name)` as the effective name), `accounts.exclude_from_net_worth` (kept in lists, removed from every net-worth total/series/snapshot query), `account_categories.color`.
 - Account types are fully user-managed (`IAccountRepository` Insert/Update/Delete/Reorder/Count); deleting a type sets its accounts to untyped via FK.
 - `ReportingService.BalancesByTypeAsync` powers both the dashboard and the "Balances by account type" report; `TypeBalanceGroup.Total` ignores excluded accounts.
-- Desktop shell: `Wpf.Ui.Controls.FluentWindow` + `TitleBar`, a `ListBox` rail (no menu bar since the v2.0.0 shell clean-up: each page carries its own commands; the rail's `ListBoxItem` template draws raised gradient buttons with a `DropShadowEffect` and a pressed-in accent face for the selected page; F5 / Ctrl+R are `InputBindings`), and page `UserControl`s toggled by `MainViewModel.CurrentPage` (`AppPage`: Dashboard, Institutions, Accounts, Transactions, Budget, Reports, Advisor, Settings). The rail is 256 px wide under the 68 px brand lockup, with 34 px full-colour icons and 18 px labels. `InstitutionsView` shares `MainViewModel` with Accounts and Transactions and owns the Add/Rename/Remove/Sync dialogs. `ThemeService` applies `Ui.Theme` / `Ui.AccentColor` / `Ui.Backdrop` from `hoard.json` through `ApplicationThemeManager` / `ApplicationAccentColorManager` and raises `Changed` so chart view models re-paint (`ChartTheme` supplies light/dark ink, grid and palette steps). Dark is Hoard's own palette (`NeonTheme`, v4.0.0): the dashboards' colors written over WPF-UI's dark keys (both the Color and its Brush, since WPF-UI brushes take colors by StaticResource) directly in `Application.Resources`, removed again for light. In dark the accent shades, primary-button and on-accent text keys are recomputed at full strength (WPF-UI pastelizes accents on dark), and every `FluentWindow` gets a solid `ApplicationBackgroundBrush` over its backdrop (set from a class Loaded handler, undone for light; `WindowBackdropType` is never changed at run time, because WPF-UI rebuilds the window chrome when it changes and that throws while a window loads). `BrandAssets` sets the brand-kit images (`Brand*` resource keys: logo, window icon, and the kit's full-color icons for the rail) from `Assets/Brand/dark` or `light` on every theme change. `Ui.AccentColor` null now means Hoard blue `#1D7BFF`; `"windows"` follows the system accent; old preset hexes map to the brighter presets on load. Dashboard and Reports reload lazily when data changed (`MarkDataChanged`).
+- Desktop shell: `Wpf.Ui.Controls.FluentWindow` + `TitleBar`, a `ListBox` rail (no menu bar since the v2.0.0 shell clean-up: each page carries its own commands; the rail's `ListBoxItem` template draws raised gradient buttons with a `DropShadowEffect` and a pressed-in accent face for the selected page; F5 / Ctrl+R are `InputBindings`), and page `UserControl`s toggled by `MainViewModel.CurrentPage` (`AppPage`: Dashboard, Institutions, Accounts, Transactions, Budget, Investments, Reports, Advisor, Settings). The rail is 256 px wide under the 68 px brand lockup, with 34 px full-colour icons and 18 px labels. `InstitutionsView` shares `MainViewModel` with Accounts and Transactions and owns the Add/Rename/Remove/Sync dialogs. `ThemeService` applies `Ui.Theme` / `Ui.AccentColor` / `Ui.Backdrop` from `hoard.json` through `ApplicationThemeManager` / `ApplicationAccentColorManager` and raises `Changed` so chart view models re-paint (`ChartTheme` supplies light/dark ink, grid and palette steps). Dark is Hoard's own palette (`NeonTheme`, v4.0.0): the dashboards' colors written over WPF-UI's dark keys (both the Color and its Brush, since WPF-UI brushes take colors by StaticResource) directly in `Application.Resources`, removed again for light. In dark the accent shades, primary-button and on-accent text keys are recomputed at full strength (WPF-UI pastelizes accents on dark), and every `FluentWindow` gets a solid `ApplicationBackgroundBrush` over its backdrop (set from a class Loaded handler, undone for light; `WindowBackdropType` is never changed at run time, because WPF-UI rebuilds the window chrome when it changes and that throws while a window loads). `BrandAssets` sets the brand-kit images (`Brand*` resource keys: logo, window icon, and the kit's full-color icons for the rail; Budget uses the goal/target icon, Investments the piggy bank) from `Assets/Brand/dark` or `light` on every theme change. `Ui.AccentColor` null now means Hoard blue `#1D7BFF`; `"windows"` follows the system accent; old preset hexes map to the brighter presets on load. Dashboard and Reports reload lazily when data changed (`MarkDataChanged`).
 
 ## 5d. Household & college savings (v0.5, migration 0004)
 
@@ -223,6 +223,73 @@ spending rows (`ListSpendingActivityAsync`, which now carries `account_id`). The
 profile's localStorage (`hoard.home.v1`). `navigate {page}` from the dashboard opens that Reports tab
 (`DashboardViewModel.OpenReport`).
 
+## 5n. Investments (v5.0.0, migration 0013)
+
+**Schema.** `0013_investments.sql` adds `securities` (one row per instrument; `source_key` is Plaid's `security_id`,
+`ticker:`/`cusip:`/`name:` keys for manual and imported ones, or `demo:`; user overrides `asset_class_override` and
+`expense_ratio`), `holdings` (PK account + security; lots merged), `holding_snapshots` (the holdings as of each sync, so
+history re-anchors on real positions), `investment_transactions` (unique per account + provider id; a fingerprint
+de-duplicates rows without one), `security_prices` (daily closes), `investment_targets`, `investment_plans`; and the
+columns `institutions.investments_status/_error/_synced_at_utc`, `accounts.account_subtype` and `accounts.tax_treatment`.
+Provider-id columns (`accounts.external_id`, `transactions.external_id`, `securities.source_key`,
+`investment_transactions.external_id`) are now `utf8mb4_bin`: Plaid ids are case-sensitive, and under the default
+case-insensitive collation 19 of 1,168 Sandbox transaction ids collided. That was a latent bug for Plaid bank
+transactions too.
+
+**Plaid.** New links request `optional_products: ["investments"]`, so an Item without investment accounts still links.
+Items linked before v5 need consent: `InstitutionService.StartPlaidInvestmentsConsentAsync` opens update mode with
+`additional_consented_products: ["investments"]` (Settings › Investments, per institution). `PlaidClient.GetInvestmentsAsync`
+calls `/investments/holdings/get` and pages `/investments/transactions/get` (count 500, offset) over 730 days, de-duplicating
+by id. `InvestmentSyncService` runs inside `SyncService` after the bank sync for Plaid institutions whose status is On:
+upsert securities, map investment accounts (creating them, with the Investment / Retirement / College Savings type from
+Plaid's subtype), replace holdings, write a snapshot, upsert transactions with a 14-day overlap, and drop cancelled pairs.
+Plaid errors map to a status (`ADDITIONAL_CONSENT_REQUIRED` → NeedsConsent; `NO_INVESTMENT_ACCOUNTS`,
+`PRODUCTS_NOT_SUPPORTED` → NotAvailable); a failure makes the sync PartialSuccess, never Failed. Plaid's sign convention
+is kept: amount > 0 is cash leaving the account (a buy or fee), quantity > 0 adds shares.
+
+**Plaid failures.** `PlaidClient.PostAsync` retries read-only calls (`accounts/get`, `transactions/get`, the two
+investments calls, `institutions/get_by_id`, `link/token/get`) twice, after 2 s and 6 s (`RetryDelays`), when
+`PlaidApiException.IsTransient` (`INTERNAL_SERVER_ERROR`, `PLANNED_MAINTENANCE`, rate limits, HTTP 5xx without a code).
+Errors on Plaid's side (API_ERROR, INSTITUTION_ERROR, RATE_LIMIT_EXCEEDED, or no code) name the endpoint and carry
+Plaid's `request_id`, which Plaid support asks for. When `transactions/get` fails and `accounts/get` shows that every
+account on the Item is an investment account (an LPL-style brokerage login), `GetTransactionsAsync` returns the
+accounts and balances with no transactions instead of failing. The investment download then supplies the activity.
+If `investments/transactions/get` fails after the holdings arrived, `PlaidInvestmentData.ActivityError` is set: the
+holdings are stored and the sync reports a warning. Nothing of the activity is stored, so the next sync asks for the
+same dates again.
+
+**Manual and imported.** `ManualInvestmentService` keeps a synthetic, never-synced "Manual investments" institution
+(`ProviderKind.Manual`); its accounts' balances are the value of their holdings and follow prices.
+`InvestmentCsvParser` finds the header row in a brokerage export, decides positions vs. activity, and maps action text to
+Plaid's types.
+
+**Prices.** `PriceHistoryService` asks `IPriceHistoryProvider` (`YahooChartPriceProvider`: the public chart endpoint,
+no key; Stooq now sits behind a JavaScript challenge) for the days missing per held security plus the benchmark
+`benchmark:SPY`, 250 ms apart; a symbol with no data is retried after 7 days. Only ticker symbols leave the PC.
+`SyncService.SyncAllAsync` refreshes prices after a full sync and re-values manual accounts; Settings can turn it off.
+
+**Analytics.** `PortfolioAnalytics.Build` is pure (tested without a database). Daily value history is rebuilt backwards
+from today's holdings through the transactions (a snapshot re-anchors the walk); each day is priced from the price
+history, then snapshot and trade prices, then the current price. Balance-only investment accounts contribute their
+balance snapshots. Returns: XIRR by bisection (money-weighted), Modified Dietz (cumulative), and a weekly
+time-weighted growth index against SPY. Also allocation (asset class from `AssetClassifier`'s name and type heuristics
+unless overridden; balanced funds count 60% stock), drift against targets, concentration flags, income and fees,
+estimated fund expenses from expense ratios, and realized gains by average cost. `RetirementProjection` is a seeded
+2,000-path Monte Carlo in real terms (stocks 5% ± 17%, bonds 2% ± 7%, cash 0.5% ± 1%).
+
+**UI.** The Investments page is the ECharts app's `investments` page (`InvestmentsViewModel` is its bridge; extra
+messages `setSecurity`, `setTaxTreatment`, `saveTargets`, `retirement`, `plan`, `deletePlan`, `applyPlanTargets`,
+`action`) under a native toolbar for the windows (manual holdings, import, Investment advisor). The home dashboard
+gets an `investments` summary; the weekly email gets a section (`WeeklyInvestments`), also passed to its AI analysis.
+
+**Advisor.** `FinancialToolbox` adds `get_investment_portfolio`, `get_investment_holdings`, `get_investment_activity`
+(transaction detail) and `get_retirement_projection`. The general prompt now allows naming specific low-cost funds
+(held, offered by the plan, or broad index funds, with expense ratios) but not picking individual stocks or timing the
+market unprompted, with a one-line "not a licensed financial adviser" note. The Investment advisor wizard
+(`InvestmentWizard`, `RiskQuestionnaire`) runs the same agent with its own system prompt
+(`AdvisorService.StartInvestmentPlannerAsync`); the plan ends with a fenced JSON block of targets, which
+`InvestmentWizard.ParsePlan` strips and normalizes to 100%, and the plan is saved to `investment_plans`.
+
 ## 6. Transaction de-duplication
 
 1. **Primary key: provider transaction id.** `INSERT … ON DUPLICATE KEY UPDATE` on `(account_id, external_id)`.
@@ -276,6 +343,10 @@ profile's localStorage (`hoard.home.v1`). `navigate {page}` from the dashboard o
 - The Dashboard and Reports need the Edge WebView2 Runtime (in-box on Windows 10 and 11). Without it those pages show an install message; the rest of the app works.
 - The MSI is unsigned; SmartScreen shows "Windows protected your PC" until the user chooses *More info → Run anyway*.
 - SimpleFIN Bridge exposes whatever the underlying aggregator can see; some institutions provide balances only.
+- Investment history before the earliest holdings snapshot is reconstructed, not observed: if a provider's
+  transactions are incomplete (transfers in kind, splits it does not report), early values drift. Plaid gives 24 months
+  of investment activity; older history needs a CSV import.
+- Prices come from an unofficial free endpoint that can change without notice; Hoard falls back to institution prices.
 - Time zones: `posted` is stored as UTC midnight of the provider's date; the fingerprint uses the UTC date.
 
 ## 9. Packaging and installation (v1.1.0)

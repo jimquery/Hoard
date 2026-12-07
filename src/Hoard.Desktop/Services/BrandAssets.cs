@@ -21,8 +21,9 @@ public static class BrandAssets
         ("BrandNavInstitutions", "hoard-icon-accounts.png"), // the bank building
         ("BrandNavAccounts", "hoard-icon-wallet.png"),
         ("BrandNavTransactions", "hoard-icon-transactions.png"),
-        ("BrandNavBudget", "hoard-icon-budget.png"),
+        ("BrandNavBudget", "hoard-icon-goal.png"), // the target
         ("BrandNavReports", "hoard-icon-reports.png"),
+        ("BrandNavInvestments", "hoard-icon-piggy.png"),
         ("BrandNavAdvisor", "hoard-icon-ai-advisor.png"),
         ("BrandNavSettings", "hoard-icon-settings.png"),
         ("BrandAdvisor", "hoard-icon-ai-advisor.png"),

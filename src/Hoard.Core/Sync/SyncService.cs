@@ -2,6 +2,7 @@ using Hoard.Core.Categorization;
 using Hoard.Core.Configuration;
 using Hoard.Core.Data;
 using Hoard.Core.Domain;
+using Hoard.Core.Investments;
 using Hoard.Core.Providers;
 using Hoard.Core.Security;
 using Microsoft.Extensions.Logging;
@@ -39,6 +40,9 @@ public sealed class SyncService
     private readonly IReadOnlyDictionary<ProviderKind, IFinancialProvider> _providers;
     private readonly SyncSettings _settings;
     private readonly ILogger<SyncService> _log;
+    private readonly InvestmentSyncService? _investmentSync;
+    private readonly PriceHistoryService? _prices;
+    private readonly ManualInvestmentService? _manualInvestments;
 
     public SyncService(
         IInstitutionRepository institutions,
@@ -50,8 +54,14 @@ public sealed class SyncService
         CategorizationService categorization,
         IEnumerable<IFinancialProvider> providers,
         SyncSettings settings,
-        ILogger<SyncService> log)
+        ILogger<SyncService> log,
+        InvestmentSyncService? investmentSync = null,
+        PriceHistoryService? prices = null,
+        ManualInvestmentService? manualInvestments = null)
     {
+        _investmentSync = investmentSync;
+        _prices = prices;
+        _manualInvestments = manualInvestments;
         _institutions = institutions;
         _accounts = accounts;
         _transactions = transactions;
@@ -73,7 +83,27 @@ public sealed class SyncService
             ct.ThrowIfCancellationRequested();
             results.Add(await SyncInstitutionAsync(inst.Id, ct));
         }
+        await RefreshInvestmentPricesAsync(ct);
         return results;
+    }
+
+    /// <summary>
+    /// After a full sync: today's closing prices for the securities held (when price history is on), then the balances
+    /// of manual investment accounts from them. A failure here never fails the sync.
+    /// </summary>
+    public async Task RefreshInvestmentPricesAsync(CancellationToken ct = default)
+    {
+        if (_prices is null || !_prices.Enabled) return;
+        try
+        {
+            var n = await _prices.RefreshAsync(force: false, ct);
+            if (_manualInvestments is not null) await _manualInvestments.RefreshBalancesAsync(null, ct);
+            if (n > 0) _log.LogInformation("Downloaded prices for {Count} securities.", n);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.LogWarning(ex, "Price history refresh failed; it is retried after the next sync.");
+        }
     }
 
     public async Task<SyncResult> SyncInstitutionAsync(long institutionId, CancellationToken ct = default)
@@ -188,8 +218,25 @@ public sealed class SyncService
             if (run.TransactionsAdded > 0)
                 await _categorization.CategorizeNewAsync(institutionId, ct);
 
-            run.Status = set.Errors.Count == 0 ? SyncStatus.Succeeded : SyncStatus.PartialSuccess;
-            run.Error = set.Errors.Count == 0 ? null : string.Join("\n", set.Errors);
+            // Investment data (v5): a failure here is reported but never undoes the accounts and transactions above.
+            var errors = set.Errors.ToList();
+            if (_investmentSync is not null && inst.Provider == ProviderKind.Plaid && inst.InvestmentsStatus == InvestmentsStatus.On)
+            {
+                try
+                {
+                    var invResult = await _investmentSync.SyncPlaidAsync(inst, credentialJson, ct);
+                    if (invResult?.Warning is { } warning) errors.Add("Investments: " + warning);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _log.LogError(ex, "Investment sync failed for {Institution}", inst.Name);
+                    errors.Add("Investments: " + ex.Message);
+                    await _institutions.SetInvestmentsStatusAsync(institutionId, InvestmentsStatus.On, ex.Message, null, CancellationToken.None);
+                }
+            }
+
+            run.Status = errors.Count == 0 ? SyncStatus.Succeeded : SyncStatus.PartialSuccess;
+            run.Error = errors.Count == 0 ? null : string.Join("\n", errors);
             run.FinishedAtUtc = DateTime.UtcNow;
             await _runs.FinishAsync(run, ct);
             await _institutions.UpdateSyncStateAsync(institutionId, run.Status, run.Error, run.FinishedAtUtc, ct);

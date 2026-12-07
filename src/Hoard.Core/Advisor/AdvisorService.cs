@@ -51,7 +51,12 @@ public sealed class AdvisorService
         SettingsStore.Save(_settings);
     }
 
-    public async Task<AdvisorAgent> StartConversationAsync(CancellationToken ct = default)
+    /// <summary>A conversation with the Investment advisor wizard's role (same tools and settings).</summary>
+    public Task<AdvisorAgent> StartInvestmentPlannerAsync(CancellationToken ct = default) => StartConversationAsync(ct, InvestmentWizard.SystemPrompt);
+
+    public async Task<AdvisorAgent> StartConversationAsync(CancellationToken ct = default) => await StartConversationAsync(ct, null);
+
+    private async Task<AdvisorAgent> StartConversationAsync(CancellationToken ct, string? systemPrompt)
     {
         if (!_settings.Advisor.Accepted) throw new AdvisorException("Turn the advisor on first (Advisor › Settings).");
         var key = await _secrets.GetAsync(ApiKeySetting, ct) ?? throw new AdvisorException("Enter an Anthropic API key first (Advisor › Settings).");
@@ -59,6 +64,6 @@ public sealed class AdvisorService
             string.IsNullOrWhiteSpace(_settings.Advisor.Model) ? AdvisorAgent.DefaultModel : _settings.Advisor.Model,
             _settings.Advisor.Effort switch { "low" => Effort.Low, "medium" => Effort.Medium, _ => Effort.High },
             _settings.Advisor.AllowTransactionDetail);
-        return new AdvisorAgent(key, _toolbox, options, _logs.CreateLogger<AdvisorAgent>());
+        return new AdvisorAgent(key, _toolbox, options, _logs.CreateLogger<AdvisorAgent>(), systemPrompt);
     }
 }

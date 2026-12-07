@@ -12,10 +12,14 @@ matters: **everything stays on your PC.** Hoard downloads your accounts and tran
 your own machine, categorizes them with rules you control, and turns them into net-worth, spending and
 subscription reports. There is no cloud account and no telemetry; the only outbound requests are to the data
 providers you connect, to GitHub to check for Hoard updates (which can be turned off), and, only if you turn them on,
-to Anthropic for the AI Advisor and to your own mail server for the weekly email.
+to Anthropic for the AI Advisor and investment advisor, to Yahoo Finance for daily prices of the tickers you hold
+(tickers only, never amounts), and to your own mail server for the weekly email.
 
 <p align="center"><img src="docs/images/dashboard.png" alt="The Hoard dashboard, showing the sample data Hoard generates for demonstrations"></p>
 <p align="center"><sub>The dashboard, on generated sample data.</sub></p>
+
+<p align="center"><img src="docs/images/investments.png" alt="The Hoard 5 Investments page: portfolio value, allocation, accounts, tax treatment and top holdings on sample data"></p>
+<p align="center"><sub>New in Hoard 5: the Investments page, on generated sample data.</sub></p>
 
 ## Features
 
@@ -30,8 +34,10 @@ to Anthropic for the AI Advisor and to your own mail server for the weekly email
 | **Budgeting** | Monthly targets by category group with forecasts from the last 12 months (robust to one-off spikes, following steady trends), a likely range, month-end projections and on-track / at-risk / over status; target history so past months are judged against the target of the time. |
 | **Reports** | Interactive dashboards drawn with [Apache ECharts](https://echarts.apache.org/): net worth over time (zoom and pan, stacked by account type, with estimated history, allocation donut and treemap), cash flow with savings rate, a cross-filtering **Spending** explorer (click a month, category, merchant, account or day and every other chart follows), **budget vs. actual** with a heatmap, balances, college-savings projections per child, and a **Subscriptions** report that finds recurring charges and what they cost per year. Click through from a chart to the transactions behind it. |
 | **Duplicates** | Mark a transaction as a duplicate and it is kept but left out of every report; a **Possible duplicates** report finds likely copies for you. |
-| **Weekly spending email** | The last seven days against recent weeks, with Claude's analysis (optional), emailed on a schedule over your own SMTP account. |
-| **AI Advisor** (opt-in) | Ask Claude for a financial check-up, spending cuts, budget and subscription reviews, or net-worth advice. Claude reads your figures through Hoard's local tools and answers with specific, costed recommendations. Off until you enable it with your own Anthropic API key. |
+| **Investments** (v5) | Holdings, securities and two years of investment activity from Plaid brokerages and retirement plans, plus manual accounts and brokerage CSV imports for the rest. Value history, returns (money- and time-weighted) against the S&P 500, allocation by asset class, account, tax treatment, owner and sector, dividends and fees, realized gains, target allocation with drift alerts, a Monte Carlo retirement projection, and daily prices from a free service (only tickers are sent). |
+| **Investment advisor** (opt-in) | A wizard that asks about your goals and risk tolerance, reviews your actual holdings with Claude, and writes a plan: a target allocation, dollar steps to get there, fund choices with expense ratios (including what your 401(k) offers) and asset location by account type. One click applies its targets. |
+| **Weekly spending email** | The last seven days against recent weeks and your portfolio's week, with Claude's analysis (optional), emailed on a schedule over your own SMTP account. |
+| **AI Advisor** (opt-in) | Ask Claude for a financial check-up, spending cuts, budget and subscription reviews, net-worth or investment advice. Claude reads your figures through Hoard's local tools and answers with specific, costed recommendations. Off until you enable it with your own Anthropic API key. |
 | **Household** | Members with dates of birth and account owners; the dashboard filters by person. |
 | **Shell** | Fluent (WPF-UI) desktop app with light and dark themes (dark matches the dashboards), Hoard blue or your own accent colour, a logo and icons that switch with the theme, automatic updates from GitHub, and a demo database you can create in one click. |
 | **Security** | Provider keys sealed with AES-256-GCM under a DPAPI-protected data key; a least-privilege MySQL user with a generated password; a private MySQL server on its own port. |
@@ -44,11 +50,14 @@ clean Windows machine needs nothing installed first and no internet connection d
 use the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 already include. SmartScreen will warn
 that the publisher is unknown (the MSI is not code-signed); choose *More info → Run anyway*.
 
-After installing, the only accounts you need are with the two data providers:
+After installing, the only accounts you need are with the data providers you choose:
 
 1. **SimpleFIN Bridge** (paid, a few dollars a year) for banks and brokerages — *Institutions › Add*, paste the
    setup token the Bridge site gives you, *Sync all*.
-2. **RentCast** (free Developer plan), only if you want automatic home valuations — *Accounts › Real estate ›
+2. **Plaid** (optional, your own developer account) for institutions SimpleFIN cannot reach and for **investment
+   holdings and activity** — *Institutions › Add › Plaid*. Existing Plaid institutions get investment data from
+   *Settings › Investments › Add investment data*. See [docs/INSTALL.md](docs/INSTALL.md).
+3. **RentCast** (free Developer plan), only if you want automatic home valuations — *Accounts › Real estate ›
    RentCast API key…*.
 
 From 3.2.0 on, Hoard installs new releases itself (Settings › Updates); otherwise upgrading is the same double-click.
@@ -65,16 +74,18 @@ repairing and the bring-your-own-database case: **[docs/INSTALL.md](docs/INSTALL
 ## How it works
 
 ```
-SimpleFIN Bridge ──┐                      ┌── Hoard.Desktop  (WPF app: pages, reports, rule editor)
-Plaid ─────────────┤                      │
-RentCast AVM ──────┼──> Hoard.Core ──> MySQL ┤
-Empower CSV ───────┘    (sync, dedupe,     └── Hoard.Service  (Windows service: syncs on a timer)
-                         rules, reports)
+SimpleFIN Bridge ────┐                         ┌── Hoard.Desktop  (WPF app: pages, reports, rule editor)
+Plaid (+investments) ┤                         │
+RentCast AVM ────────┼──> Hoard.Core ──> MySQL ┤
+Empower/broker CSV ──┤    (sync, dedupe,       └── Hoard.Service  (Windows service: syncs on a timer)
+Yahoo prices ────────┘     rules, reports,
+                           portfolio analytics)
 ```
 
 - **`Hoard.Core`** is all of the logic and has no UI: providers (`IFinancialProvider` — SimpleFIN, Plaid and Real estate
   today), the sync engine with its three-layer transaction de-duplication, the categorization engine, the CSV
-  importer, the duplicate-account detector and merge, the report queries, and the subscription detector. Data
+  importer, the duplicate-account detector and merge, the report queries, the subscription detector, and (v5) the
+  investment sync, price history, portfolio analytics, Monte Carlo projection and investment advisor wizard. Data
   access is Dapper over MySqlConnector with plain SQL migrations embedded in the assembly and applied at start-up.
 - **`Hoard.Desktop`** is the WPF-UI shell (MVVM via CommunityToolkit). The Dashboard and Reports are an ECharts web app
   (`Reports/Web`) served from the install folder into a WebView2, with no network access; the few native charts use
@@ -95,6 +106,8 @@ fingerprint as the fallback, so re-syncs, overlapping windows and imports never 
   your Windows password; the trade-off is that an administrator-level process on the PC could decrypt Hoard's keys.
   A source build you set up by hand uses the **user** scope, tied to your Windows account, and the installer leaves
   such a configuration untouched.
+- **Investments**: holdings and activity are stored locally like transactions. Only ticker symbols are sent to the
+  price service, and the price download can be turned off in Settings.
 - The **AI Advisor** is off by default. Turned on, it sends your questions and the figures Claude looks up (balances,
   cash flow, category totals, budget and, if allowed, merchants and individual transactions; never account numbers or
   logins) to Anthropic's API using your own key, which is sealed like the provider keys.
@@ -110,7 +123,7 @@ MSI; the first run then asks for a MySQL admin login once and creates the databa
 
 ```powershell
 dotnet build
-dotnet test                              # ~180 unit tests; no database needed
+dotnet test                              # ~240 unit tests; no database needed
 dotnet run --project src\Hoard.Desktop   # the desktop app
 .\installer\build-installer.ps1          # publish\Hoard-<version>-x64.msi
 .\installer\patch-installed.ps1          # copy only changed files into an existing install (elevated)
@@ -140,7 +153,7 @@ changes.
 
 ## Roadmap
 
-Venmo/PayPal CSV imports and Amazon order-line detail, an ignore list for the Subscriptions report, transfer matching, split transactions and tags, investment holdings, multi-currency,
+Venmo/PayPal CSV imports and Amazon order-line detail, an ignore list for the Subscriptions report, transfer matching, split transactions and tags, investment tax-lot tracking, multi-currency,
 encrypted backup, an optional lock on launch, and a code-signed installer.
 
 ## License

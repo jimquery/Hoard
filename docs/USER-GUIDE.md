@@ -8,8 +8,8 @@ For installation and connecting providers see [INSTALL.md](INSTALL.md).
 
 ## The window
 
-The Hoard logo heads the navigation rail on the left, which switches between eight pages: **Dashboard**,
-**Institutions**, **Accounts**, **Transactions**, **Budget**, **Reports**, **AI Advisor** and **Settings**. The selected
+The Hoard logo heads the navigation rail on the left, which switches between nine pages: **Dashboard**,
+**Institutions**, **Accounts**, **Transactions**, **Budget**, **Investments**, **Reports**, **AI Advisor** and **Settings**. The selected
 page's button is lit in the accent colour. The status bar at the bottom shows the result of the last action
 and your current assets, liabilities and net worth; a spinner appears while Hoard is busy.
 
@@ -35,6 +35,8 @@ A one-page summary built from the most useful report charts, in the same bright 
   spending** to open those transactions).
 - **Net worth by person** and **by bank** — click a bar to add or remove it as a filter.
 - **Top merchants**, **accounts** (balance and change over the range) and **largest purchases** (double-click to open).
+- **Investments** (when you have holdings): portfolio value, its change this month and over 12 months, the stock share,
+  investment income and the allocation by asset class; click it to open the Investments page.
 - **Open report ›** on a panel opens the full report it comes from.
 - The header shows as of when the balances are, the last sync, and any institution whose sync is failing.
 
@@ -193,6 +195,73 @@ Spending is measured exactly as the Spending report measures it (spending accoun
 excluded). Uncategorized spending appears as its own line; categorize it to budget it. Next month is in the list for
 planning ahead.
 
+## Investments
+
+The piggy-bank page (new in Hoard 5) shows what your brokerage, retirement, HSA and 529 accounts hold and how they are
+doing. Holdings come from three places:
+
+- **Plaid**: brokerages and retirement plans linked through Plaid share their holdings, securities and up to 24 months
+  of investment activity (buys, sells, dividends, contributions, fees) on every sync. Institutions linked before
+  Hoard 5 shared transactions only; *Settings › Investments* has an **Add investment data** button for each one, which
+  opens Plaid Link in your browser so you can allow it once.
+- **Manual accounts**: **Manual account** adds an account Plaid cannot reach (some 401(k) plans, an HSA, a pension) and
+  lets you type its holdings: ticker, name, shares, and optionally price, value and cost basis. Leave the price empty to
+  use the latest downloaded price; for cash, enter the value only. **Edit holdings** changes them later. The account's
+  balance becomes the total and follows the prices.
+- **File import**: **Import file** reads a positions or activity CSV exported from Fidelity, Schwab, Vanguard, Empower
+  and most other brokerages. Activity files add history older than Plaid's 24 months (rows already in Hoard are
+  skipped); a positions file replaces an account's holdings.
+
+When an institution's investment data does not arrive, the sync's status line says why, beginning with *Investments:*.
+The accounts, balances and other transactions are still saved. Hoard retries a failing Plaid request twice and then
+tries again at every sync, so a temporary problem clears up on its own. Investment data is often slow to arrive in the
+first hours after you allow it. If Plaid itself keeps failing (for example `INTERNAL_SERVER_ERROR` on
+`investments/holdings/get`), the message ends with Plaid's request id. Look it up in the Plaid Dashboard's activity log
+or quote it in a Plaid support ticket. Until it is fixed, a positions file from the brokerage (**Import file**) gives
+you the holdings. A brokerage-only login whose regular transaction download fails still syncs its accounts and
+balances, and if the holdings download but the activity does not, the holdings are kept.
+
+**Refresh prices** downloads daily closing prices for the tickers you hold from Yahoo Finance's free chart service
+(no account or key; only the ticker symbols are sent). Prices also refresh automatically after each full sync. They
+value manual holdings, rebuild past portfolio values, and draw the S&P 500 comparison. Turn them off in *Settings ›
+Investments* and Hoard uses only the prices your institutions report.
+
+The dashboard has seven tabs:
+
+- **Overview**: portfolio value, unrealized gain, growth over the range (separate from what you contributed), the
+  annualized return, the stock share and the last year's income; the value over time against net contributions; and
+  the allocation by asset class, account, tax treatment and top holdings. A concentration warning appears when one
+  stock or fund is a large share of the portfolio.
+- **Holdings**: every position with shares, price, value, weight, cost basis, gain and expense ratio. Click a row to
+  set its asset class (Hoard guesses it from the fund's name) or its expense ratio.
+- **Performance**: growth of 100 against the S&P 500 (time-weighted, so contributions do not move it), and each
+  account's start and end value, contributions, income, fees, growth, return and annualized (money-weighted) return.
+  Realized gains by year use average cost and may differ from your brokerage's tax lots.
+- **Income & fees**: dividends, interest and capital-gain distributions by month and by security, trading and account
+  fees, and the estimated yearly cost of your funds' expense ratios (which never appear as transactions).
+- **Allocation & targets**: your current mix against a target allocation you set (or take from an Investment
+  advisor plan), what to buy or trim in dollars to get back on target, an alert when a class drifts more than the
+  threshold, allocation by owner and sector, and each account's tax treatment (taxable, tax-deferred, Roth), which you
+  can correct.
+- **Retirement**: a Monte Carlo projection (2,000 simulated markets, in today's dollars) from your age, retirement age,
+  monthly contribution, yearly spending in retirement and stock share: the chance the money lasts, the range of
+  balances by age and the first-year withdrawal rate. It is a planning aid, not a promise.
+- **Plans**: plans written by the Investment advisor, with **Use these targets** and **Delete**.
+
+### Investment advisor
+
+**Investment advisor** is a three-step wizard. Tell it your goals and ages, answer five risk questions, and choose
+preferences: whether to suggest specific funds, to prefer funds you already hold, low-cost index funds, ESG options,
+and (optionally) the fund list from your workplace plan. Claude then reviews your actual holdings, cash, debt and
+retirement outlook and writes a plan: a summary, your profile, where you are now, a recommended allocation with
+reasons, numbered steps in dollars (often just where to direct new contributions), fund choices with tickers and
+expense ratios, asset location by account type, and a review schedule. **Use these targets** saves its allocation;
+follow-up questions continue the conversation; **Save as...** writes it to a file. Plans are kept under the Plans tab.
+
+It uses the AI Advisor's settings and API key, so it is off until the advisor is turned on. Hoard's advisor is not a
+licensed financial adviser: it names broad, low-cost funds when you ask and works with what your plan offers, but it
+does not pick individual stocks or time the market unless you ask, and it says so.
+
 ## Reports
 
 Seven interactive dashboards (Net worth, Cash flow, Spending, Budget vs. actual, Balances, College savings,
@@ -264,7 +333,8 @@ Ask Claude about your finances: a full check-up, where to cut spending, how the 
 to drop, how to grow your net worth, whether your emergency fund is big enough, or anything else. Claude reads your
 figures through Hoard's own tools (balances, cash flow, spending by category, trends, budget, net-worth history and,
 if you allow it, merchants, subscriptions and individual transactions) and answers with specific recommendations and
-their dollar impact. While it works, the page lists what it is looking at; follow-up questions keep the context.
+their dollar impact. Since Hoard 5 it can also read your investment portfolio, holdings and activity and run the
+retirement projection, and it may name specific low-cost funds when that helps. While it works, the page lists what it is looking at; follow-up questions keep the context.
 **Save...** writes the conversation to a Markdown file.
 
 **This is the one feature that sends data off your PC.** It is off until you turn it on under *Settings* on the
@@ -280,11 +350,14 @@ it. The answers are general information about your own numbers, not regulated fi
   Windows 11).
 - **Sync** — how often the background service refreshes (minimum 15 minutes, default 240), how many days of
   history a new institution's first sync requests, and whether pending transactions are downloaded (off by default).
+- **Investments** — for each Plaid institution, whether investment data is downloaded, with **Add investment data**
+  (asks your permission in Plaid Link), **Try again** and **Turn off**; the price-history download; the allocation
+  drift alert threshold; and whether the weekly email includes an investments section.
 - **Database** — the MySQL connection Hoard uses. Change it to point at another server or database, **Test
   connection**, **Save**, and restart. The password is stored protected by Windows DPAPI.
 - **Create demo database…** — builds a separate `HoardDemo` database on the same server with a sample household
-  (four people, eight institutions, fifteen accounts, two years of categorized transactions, balance history and a
-  home) so you can explore or demonstrate Hoard without your own data. It needs a MySQL administrator login once;
+  (four people, eight institutions, fifteen accounts, two years of categorized transactions, balance history, a
+  home, and investment portfolios with holdings, prices and activity) so you can explore or demonstrate Hoard without your own data. It needs a MySQL administrator login once;
   when installed from the MSI, `HoardSetup.exe show-admin-password` prints it from an elevated prompt. Switch
   between databases on this page.
 - **About** — the running version and the shortcuts.

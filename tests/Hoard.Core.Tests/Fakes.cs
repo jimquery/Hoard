@@ -37,6 +37,12 @@ public sealed class FakeInstitutionRepository : IInstitutionRepository
     public Task DeleteAsync(long id, CancellationToken ct = default) { Items.RemoveAll(i => i.Id == id); return Task.CompletedTask; }
     public Task SaveCredentialAsync(long institutionId, SealedSecret s, CancellationToken ct = default) { Credentials[institutionId] = s; return Task.CompletedTask; }
     public Task<SealedSecret?> GetCredentialAsync(long institutionId, CancellationToken ct = default) => Task.FromResult(Credentials.GetValueOrDefault(institutionId));
+    public Task SetInvestmentsStatusAsync(long id, InvestmentsStatus status, string? error, DateTime? syncedAtUtc = null, CancellationToken ct = default)
+    {
+        var i = Items.First(x => x.Id == id);
+        i.InvestmentsStatus = status; i.InvestmentsError = error; if (syncedAtUtc is not null) i.InvestmentsSyncedAtUtc = syncedAtUtc;
+        return Task.CompletedTask;
+    }
 }
 
 public sealed class FakeAccountRepository : IAccountRepository

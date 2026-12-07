@@ -55,9 +55,16 @@ public sealed class AdvisorAgent
         - The data only shows what flows through connected accounts. Payroll deductions (401(k), insurance, taxes) are
           invisible, transfers between accounts are excluded from spending, and some transactions may be uncategorized;
           mention these limits when they affect a conclusion.
-        - You give general financial education and analysis of their own numbers, not regulated investment, tax or legal
-          advice. When a decision really needs a professional (choosing specific securities, tax strategy, estate
-          planning), say so once, briefly.
+        - For investment questions, call get_investment_portfolio (and get_investment_holdings for fund-level detail).
+          Judge allocation against the household's ages and goals, point out fees, cash drag, concentration and drift
+          from their targets, and which account type (taxable, tax-deferred, Roth) suits which holding.
+        - You may name specific funds when it helps: prefer the funds they already hold or that their plan offers, and
+          otherwise broad, low-cost index funds or ETFs, giving each one's ticker, what it holds and its expense ratio as
+          you know it (say it should be checked). Do not pick individual stocks or time the market unless asked, and then
+          explain the risk plainly.
+        - You are not a licensed financial adviser and this is education and analysis of their own numbers, not regulated
+          investment, tax or legal advice. Mention that once, briefly, when you recommend specific funds or trades; when a
+          decision really needs a professional (complex tax situations, estate planning), say so.
 
         Format answers in Markdown: a one or two sentence summary first, then short sections with headings, bullet points
         and small tables where they help. Use the household's currency with no decimals for amounts over $100. Keep it
@@ -70,8 +77,12 @@ public sealed class AdvisorAgent
     private readonly List<BetaMessageParam> _messages = new();
     private readonly List<BetaToolUnion> _tools;
 
-    public AdvisorAgent(string apiKey, FinancialToolbox toolbox, AdvisorOptions options, ILogger log)
+    private readonly string _systemPrompt;
+
+    /// <param name="systemPrompt">Another role for the same tools (the Investment advisor wizard); null for the general advisor.</param>
+    public AdvisorAgent(string apiKey, FinancialToolbox toolbox, AdvisorOptions options, ILogger log, string? systemPrompt = null)
     {
+        _systemPrompt = systemPrompt ?? SystemPrompt;
         _client = new AnthropicClient { ApiKey = apiKey };
         _toolbox = toolbox;
         _log = log;
@@ -121,7 +132,7 @@ public sealed class AdvisorAgent
                 {
                     Model = Options.Model,
                     MaxTokens = MaxTokens,
-                    System = SystemPrompt,
+                    System = _systemPrompt,
                     Tools = _tools,
                     Messages = _messages,
                     OutputConfig = new BetaOutputConfig { Effort = Options.Effort },
@@ -240,6 +251,10 @@ public sealed class AdvisorAgent
             "get_subscriptions" => "Reading recurring charges",
             "get_top_merchants" => $"Finding the biggest merchants, {Arg("from_month")} to {Arg("to_month")}",
             "search_transactions" => "Searching transactions" + (Arg("text") is { } t ? $" for \"{t}\"" : "") + (Arg("category") is { } c ? $" in {c}" : ""),
+            "get_investment_portfolio" => "Reading the investment portfolio: allocation, returns, income and fees",
+            "get_investment_holdings" => "Reading every investment holding",
+            "get_investment_activity" => "Reading investment transactions",
+            "get_retirement_projection" => $"Projecting retirement at {Arg("retirement_age") ?? "65"}",
             _ => tool,
         };
     }

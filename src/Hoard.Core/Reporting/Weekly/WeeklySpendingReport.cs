@@ -54,7 +54,23 @@ public sealed class WeeklySpendingReport
     /// <summary>Why there is no analysis (advisor off, API error), shown in its place.</summary>
     public string? AiNote { get; set; }
 
+    /// <summary>The investments section (v5), when there are holdings and Settings › Investments includes it.</summary>
+    public WeeklyInvestments? Investments { get; set; }
+
     public string Title => $"Weekly spending, {Start:MMM d} – {End:MMM d, yyyy}";
+}
+
+/// <summary>The weekly email's portfolio summary: value and its change over the week, split into contributions and market movement.</summary>
+public sealed class WeeklyInvestments
+{
+    public decimal Value { get; init; }
+    public decimal WeekChange { get; init; }
+    public decimal WeekContributions { get; init; }
+    public decimal WeekGrowth => WeekChange - WeekContributions;
+    public decimal? YearChange { get; init; }
+    public decimal? UnrealizedGain { get; init; }
+    public decimal EquityShare { get; init; }
+    public IReadOnlyList<string> Alerts { get; init; } = [];
 }
 
 /// <summary>Builds a <see cref="WeeklySpendingReport"/> from spending rows; pure, so it is tested without a database.</summary>

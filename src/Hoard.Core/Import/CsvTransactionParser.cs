@@ -73,7 +73,7 @@ public static class CsvTransactionParser
     }
 
     /// <summary>RFC 4180 record reader: quoted fields may contain commas, doubled quotes and line breaks.</summary>
-    private static List<string>? ReadRecord(TextReader reader, out int linesConsumed)
+    internal static List<string>? ReadRecord(TextReader reader, out int linesConsumed)
     {
         linesConsumed = 0;
         var first = reader.ReadLine();

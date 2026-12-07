@@ -182,6 +182,9 @@ public sealed class InstitutionService
         inst.Id = await _institutions.InsertAsync(inst, ct);
         var sealedCred = await _vault.SealAsync(inst.Id, pending.Credential.ToJson(), ct);
         await _institutions.SaveCredentialAsync(inst.Id, sealedCred, ct);
+        // New links ask for Investments as an optional product: switch it on when the Item has investment accounts.
+        if (pending.Accounts.Any(a => a.Type == "investment"))
+            await _institutions.SetInvestmentsStatusAsync(inst.Id, InvestmentsStatus.On, null, null, ct);
 
         var now = DateTime.UtcNow;
         foreach (var a in pending.Accounts)
@@ -229,6 +232,25 @@ public sealed class InstitutionService
     /// <summary>After a successful reconnect the access token is unchanged; only the sync error is cleared.</summary>
     public Task CompletePlaidReconnectAsync(long institutionId, CancellationToken ct = default) =>
         _institutions.UpdateSyncStateAsync(institutionId, SyncStatus.Never, null, null, ct);
+
+    /// <summary>
+    /// v5 "Add investment data": a Plaid update-mode session that asks the user to share the Item's investment data
+    /// (additional consented products). Connections made before v5 consented to Transactions only.
+    /// </summary>
+    public async Task<(PlaidLinkSession Session, PlaidAppKeys Keys)> StartPlaidInvestmentsConsentAsync(long institutionId, CancellationToken ct = default)
+    {
+        var cred = await OpenPlaidCredentialAsync(institutionId, ct);
+        var session = await WrapPlaid(() => _plaid.CreateHostedLinkAsync(cred.Keys, PlaidClientUserId, cred.AccessToken, ct, addInvestments: true));
+        return (session, cred.Keys);
+    }
+
+    /// <summary>Switches investment downloads on (after consent, or to try again); the next sync downloads the full history.</summary>
+    public Task EnableInvestmentsAsync(long institutionId, CancellationToken ct = default) =>
+        _institutions.SetInvestmentsStatusAsync(institutionId, InvestmentsStatus.On, null, null, ct);
+
+    /// <summary>Stops downloading investment data. What was downloaded stays.</summary>
+    public Task DisableInvestmentsAsync(long institutionId, CancellationToken ct = default) =>
+        _institutions.SetInvestmentsStatusAsync(institutionId, InvestmentsStatus.Off, null, null, ct);
 
     /// <summary>
     /// Deletes the institution and, via cascading foreign keys, its credential, accounts, transactions and history.
