@@ -12,7 +12,7 @@ matters: **everything stays on your PC.** Hoard downloads your accounts and tran
 your own machine, categorizes them with rules you control, and turns them into net-worth, spending and
 subscription reports. There is no cloud account and no telemetry; the only outbound requests are to the data
 providers you connect, to GitHub to check for Hoard updates (which can be turned off), and, only if you turn them on,
-to Anthropic for the AI Advisor and investment advisor, to Yahoo Finance for daily prices of the tickers you hold
+to Anthropic for the AI Advisor, investment advisor and AI categorization, to Yahoo Finance for daily prices of the tickers you hold
 (tickers only, never amounts), and to your own mail server for the weekly email.
 
 <p align="center"><img src="docs/images/dashboard.png" alt="The Hoard dashboard, showing the sample data Hoard generates for demonstrations"></p>
@@ -29,7 +29,8 @@ to Anthropic for the AI Advisor and investment advisor, to Yahoo Finance for dai
 | **Bank & brokerage sync** | Accounts, balances and transactions through [SimpleFIN Bridge](https://bridge.simplefin.org/) or [Plaid](https://plaid.com/); incremental, duplicate-free, refreshed every four hours by a Windows service and once a day by the app. Bank passwords never enter Hoard. A Plaid bank can take over accounts Hoard already has from SimpleFIN, keeping their history. |
 | **Real estate** | Properties valued automatically by [RentCast](https://www.rentcast.io/) (free plan) or by a figure you enter, with a value history, counted in net worth. |
 | **CSV import** | Years of history from an Empower export, mapped to your accounts and categories, de-duplicated against the bank feed, safe to re-import. |
-| **Categories & rules** | A two-level category tree, ~200 built-in rules plus your own (contains / starts-with / exact / regex, amount and account scopes), learn-from-edit, and manual choices that rules never override. |
+| **Categories & rules** | A two-level category tree, ~200 built-in rules plus your own (contains / starts-with / exact / regex, amount and account scopes), learn-from-edit, and manual choices that rules never override. Where no rule matches, your bank's own category (Plaid) fills in. |
+| **Categorize with AI** (opt-in) | Claude suggests a category for each merchant that is still uncategorized; you review the suggestions with their cost and reasons, and accepted merchants become rules. Optionally applies high-confidence suggestions for new merchants after each sync. |
 | **Duplicate-account merge** | A bank reconnected at SimpleFIN re-issues account ids; Hoard flags the second copies and merges them into the originals, history and settings intact. |
 | **Budgeting** | Monthly targets by category group with forecasts from the last 12 months (robust to one-off spikes, following steady trends), a likely range, month-end projections and on-track / at-risk / over status; target history so past months are judged against the target of the time. |
 | **Reports** | Interactive dashboards drawn with [Apache ECharts](https://echarts.apache.org/): net worth over time (zoom and pan, stacked by account type, with estimated history, allocation donut and treemap), cash flow with savings rate, a cross-filtering **Spending** explorer (click a month, category, merchant, account or day and every other chart follows), **budget vs. actual** with a heatmap, balances, college-savings projections per child, and a **Subscriptions** report that finds recurring charges and what they cost per year. Click through from a chart to the transactions behind it. |
@@ -111,6 +112,9 @@ fingerprint as the fallback, so re-syncs, overlapping windows and imports never 
 - The **AI Advisor** is off by default. Turned on, it sends your questions and the figures Claude looks up (balances,
   cash flow, category totals, budget and, if allowed, merchants and individual transactions; never account numbers or
   logins) to Anthropic's API using your own key, which is sealed like the provider keys.
+- **Categorize with AI** uses the same key and consent. It sends merchant descriptions (long numbers masked), counts,
+  a typical amount, the direction of the money, the account type and the bank's category, plus your category names;
+  never account names or numbers, balances or dates.
 - The `hoard` MySQL user has rights on the `hoard` schema only, from `localhost` only, on a server bound to
   `127.0.0.1:3307`. Transaction data at rest is protected by MySQL's access control; enabling InnoDB tablespace
   encryption is recommended.

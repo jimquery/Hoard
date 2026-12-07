@@ -99,6 +99,7 @@ public partial class App : Application
         services.AddTransient<InvestmentAdvisorViewModel>();
         services.AddTransient<HoldingsEditorViewModel>();
         services.AddTransient<InvestmentImportViewModel>();
+        services.AddTransient<AiCategorizeViewModel>();
         services.AddSingleton<MainViewModel>();
         return services.BuildServiceProvider();
     }

@@ -64,6 +64,8 @@ public sealed partial class TransactionItem : ObservableObject
         CategorySource.Manual => "✎",
         CategorySource.Imported => "⇲",
         CategorySource.Rule => "⚙",
+        CategorySource.Provider => "◇",
+        CategorySource.Ai => "✦",
         _ => "",
     };
 
@@ -72,6 +74,8 @@ public sealed partial class TransactionItem : ObservableObject
         CategorySource.Manual => "Set by you; rules will not change it.",
         CategorySource.Imported => "Imported with the transaction; rules will not change it.",
         CategorySource.Rule => "Set automatically by a rule.",
+        CategorySource.Provider => "From your bank's own category (through Plaid), because no rule matched. Run rules or a new rule can replace it.",
+        CategorySource.Ai => "Suggested by AI and accepted by you, without a rule. Run rules or a new rule can replace it.",
         _ => "Uncategorized.",
     };
 

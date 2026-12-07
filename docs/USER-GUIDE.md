@@ -135,8 +135,30 @@ sub-categories, and *(uncategorized)* shows only transactions without one. **App
 resets it.
 
 **Categories.** Change a transaction's category with the drop-down in its row (type part of a name to filter). A
-glyph after the category shows where it came from: ✎ you set it, ⚙ a rule, ⇲ a CSV import. Categories you set by
-hand are never changed by rules. After each manual change Hoard offers to turn it into a rule, pre-filled with the
+glyph after the category shows where it came from: ✎ you set it, ⚙ a rule, ⇲ a CSV import, ◇ your bank's own
+category (Plaid connections), ✦ an AI suggestion you accepted without making a rule. Categories you set by hand are
+never changed by rules.
+
+**Your bank's category (since 5.1).** Plaid sends its own category with each transaction. When no rule matches,
+Hoard uses it if it maps clearly onto one of your categories (coffee shops, groceries, fuel, credit-card payments and
+about 70 others; vague ones such as "superstores" are skipped) and Plaid is confident about it. Your rules always win;
+**Run rules** replaces a bank category whenever a rule matches. Transactions downloaded before 5.1 do not have one.
+
+**Categorize with AI (since 5.1).** For whatever is still uncategorized, the **Categorize with AI** button asks
+Claude to suggest one of your categories for each merchant. It uses the AI Advisor's Anthropic key, so turn the
+Advisor on first and allow transaction detail. The window shows how many transactions and merchants are uncategorized
+and an estimated cost, usually a few cents. After **Suggest categories** it lists one row per merchant with Claude's
+category, its confidence and a short reason. High-confidence rows are ticked. Change any category, untick what you
+don't want, and choose whether each merchant becomes a rule (ticked when Claude says the merchant always means the
+same category). **Apply** categorizes those transactions. Rules made this way are marked *AI* in Categories & rules,
+run after your own and the built-in rules (priority 500), and work on your PC with no AI afterwards.
+
+After your first review the window offers to **apply high-confidence suggestions automatically after each sync**.
+When that is on, the merchants that are new in each sync are sent to Claude and only the high-confidence,
+always-the-same-category suggestions are applied, as AI rules; everything else waits for you in the window. Untick it
+there (and **Save**) to stop. Only merchant descriptions (long numbers masked), counts, a typical amount, the
+direction of the money, the account type and the bank's category are sent, never account names, numbers, balances or
+dates. After each manual change Hoard offers to turn it into a rule, pre-filled with the
 merchant name it extracted from the description ("KROGER #0412 CINCINNATI OH" → "KROGER"), so the next charge from
 that merchant is categorized automatically.
 
@@ -337,7 +359,7 @@ their dollar impact. Since Hoard 5 it can also read your investment portfolio, h
 retirement projection, and it may name specific low-cost funds when that helps. While it works, the page lists what it is looking at; follow-up questions keep the context.
 **Save...** writes the conversation to a Markdown file.
 
-**This is the one feature that sends data off your PC.** It is off until you turn it on under *Settings* on the
+**This and Categorize with AI are the only features that send data off your PC.** It is off until you turn it on under *Settings* on the
 page: read what is shared, choose whether to allow transaction detail and how deeply Claude should think, paste an
 Anthropic API key (console.anthropic.com), and confirm. The key is stored encrypted like your bank keys; the
 questions and the figures Claude looks up go to Anthropic's API, billed to your Anthropic account (each answer shows

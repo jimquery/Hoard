@@ -510,6 +510,9 @@ public sealed class CategorizationCandidate
     public long? CategoryId { get; set; }
     public CategorySource CategorySource { get; set; }
     public long? CategoryRuleId { get; set; }
+    /// <summary>The provider's own category (Plaid), for the fallback when no rule matches.</summary>
+    public string? ProviderCategory { get; set; }
+    public DateTime CreatedAtUtc { get; set; }
 }
 
 public enum UpsertOutcome { Inserted, Updated, Unchanged }
@@ -572,18 +575,19 @@ public sealed class TransactionRepository : ITransactionRepository
         // MySQL reports 1 for an insert, 2 for an update that changed something, and 0 when the row was identical.
         var affected = await c.ExecuteAsync("""
             INSERT INTO transactions (account_id, external_id, posted_at_utc, transacted_at_utc, amount, description,
-                                      payee, memo, is_pending, fingerprint, created_at_utc, updated_at_utc)
+                                      payee, memo, is_pending, fingerprint, provider_category, created_at_utc, updated_at_utc)
             VALUES (@AccountId, @ExternalId, @PostedAtUtc, @TransactedAtUtc, @Amount, @Description,
-                    @Payee, @Memo, @IsPending, @Fingerprint, @now, @now)
+                    @Payee, @Memo, @IsPending, @Fingerprint, @ProviderCategory, @now, @now)
             ON DUPLICATE KEY UPDATE
                 posted_at_utc = VALUES(posted_at_utc), transacted_at_utc = VALUES(transacted_at_utc),
                 amount = VALUES(amount), description = VALUES(description), payee = VALUES(payee), memo = VALUES(memo),
                 is_pending = VALUES(is_pending), fingerprint = VALUES(fingerprint),
+                provider_category = COALESCE(VALUES(provider_category), provider_category),
                 updated_at_utc = IF(posted_at_utc <=> VALUES(posted_at_utc) AND amount <=> VALUES(amount)
                                     AND description <=> VALUES(description) AND payee <=> VALUES(payee)
                                     AND memo <=> VALUES(memo) AND is_pending <=> VALUES(is_pending),
                                     updated_at_utc, VALUES(updated_at_utc))
-            """, new { t.AccountId, t.ExternalId, t.PostedAtUtc, t.TransactedAtUtc, t.Amount, t.Description, t.Payee, t.Memo, t.IsPending, t.Fingerprint, now });
+            """, new { t.AccountId, t.ExternalId, t.PostedAtUtc, t.TransactedAtUtc, t.Amount, t.Description, t.Payee, t.Memo, t.IsPending, t.Fingerprint, t.ProviderCategory, now });
 
         return affected switch
         {
@@ -656,14 +660,15 @@ public sealed class TransactionRepository : ITransactionRepository
     {
         using var c = await _f.OpenAsync(ct);
         return (await c.QueryAsync<CategorizationCandidate>("""
-            SELECT t.id, t.account_id, t.description, t.payee, t.amount, t.category_id, t.category_source, t.category_rule_id
+            SELECT t.id, t.account_id, t.description, t.payee, t.amount, t.category_id, t.category_source, t.category_rule_id,
+                   t.provider_category, t.created_at_utc
               FROM transactions t
               JOIN accounts a ON a.id = t.account_id
              WHERE t.category_source <> @manual
-               AND (@includeImported = 1 OR t.category_source <> @imported)
+               AND (@includeImported = 1 OR t.category_source NOT IN (@imported, @provider, @ai))
                AND (@includeRuleAssigned = 1 OR t.category_source = @none)
                AND (@institutionId IS NULL OR a.institution_id = @institutionId)
-            """, new { manual = CategorySource.Manual, imported = CategorySource.Imported, none = CategorySource.None,
+            """, new { manual = CategorySource.Manual, imported = CategorySource.Imported, provider = CategorySource.Provider, ai = CategorySource.Ai, none = CategorySource.None,
                       includeRuleAssigned = includeRuleAssigned ? 1 : 0, includeImported = includeImported ? 1 : 0, institutionId })).ToList();
     }
 

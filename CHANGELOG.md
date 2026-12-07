@@ -1,5 +1,29 @@
 # Hoard changelog
 
+## 5.1.0 — 2026-12-06
+
+Fewer uncategorized transactions. Hoard now uses your bank's own category when no rule matches, and Claude can
+suggest categories for the rest. Adds database migration 0014, applied by the installer (or by Hoard at start-up).
+Install `Hoard-5.1.0-x64.msi`, or let 3.2.0 or later install it automatically; it upgrades any 2.x–5.0 install in
+place.
+
+### Added
+- **Bank categories as a fallback.** Plaid's own category for each transaction (its "personal finance category") is
+  stored and, when no rule matches and Plaid is confident, mapped onto your categories by name (about 70 mappings;
+  ambiguous ones are left alone). Shown with ◇. Rules still win, and Run rules replaces a bank category when a rule
+  matches. Applies to transactions downloaded from now on.
+- **Categorize with AI** on the Transactions page. Claude suggests one of your categories per uncategorized merchant
+  using the AI Advisor's key. You see the estimated cost first, then review every suggestion (category, confidence,
+  reason) before anything changes. Accepted merchants become rules marked *AI* (priority 500, after yours and the
+  built-in ones), or one-off categories shown with ✦.
+- **Automatic AI categorization after sync** (optional, offered after your first review). New merchants from each
+  sync are sent to Claude and only high-confidence suggestions are applied, as rules; the background service picks up
+  the setting without a restart. The sync status line reports how many were categorized.
+- Categories & rules shows which rules came from AI suggestions.
+
+### Changed
+- The old Budget icon files that 5.0 stopped using were removed.
+
 ## 5.0.0 — 2026-12-06
 
 Investments. Hoard now downloads and analyzes what your brokerage, retirement, HSA and 529 accounts hold, and the AI

@@ -20,6 +20,16 @@ public sealed class HoardSettings
     public WeeklyReportSettings WeeklyReport { get; set; } = new();
     public UpdateSettings Updates { get; set; } = new();
     public InvestmentSettings Investments { get; set; } = new();
+    public CategorizationSettings Categorization { get; set; } = new();
+}
+
+/// <summary>AI categorization (v5.1). Uses the AI Advisor's key and consent.</summary>
+public sealed class CategorizationSettings
+{
+    /// <summary>After each full sync, apply Claude's high-confidence suggestions for new merchants (as rules) without asking.</summary>
+    public bool AiAfterSync { get; set; }
+    /// <summary>The user has reviewed AI suggestions at least once; the review window then offers <see cref="AiAfterSync"/>.</summary>
+    public bool AiReviewedOnce { get; set; }
 }
 
 /// <summary>Checking GitHub for new Hoard releases, and installing them, from the desktop app.</summary>

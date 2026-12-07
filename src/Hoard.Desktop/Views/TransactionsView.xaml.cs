@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Hoard.Desktop.ViewModels;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Hoard.Desktop.Views;
 
@@ -29,6 +30,19 @@ public partial class TransactionsView : UserControl
             await Vm.ReloadTransactionCategoriesAsync();
             await Vm.LoadTransactionsAsync();
             await Vm.RefreshAsync();
+            Vm.StatusMessage = vm.Status;
+        }
+    }
+
+    private async void OnAiCategorizeClick(object sender, RoutedEventArgs e)
+    {
+        var vm = App.Services.GetRequiredService<AiCategorizeViewModel>();
+        var dlg = new AiCategorizeWindow { Owner = Window.GetWindow(this), DataContext = vm };
+        dlg.ShowDialog();
+        if (vm.Changed)
+        {
+            await Vm.LoadTransactionsAsync();
+            Vm.MarkDataChanged();
             Vm.StatusMessage = vm.Status;
         }
     }

@@ -43,6 +43,7 @@ public static class HoardServices
         services.AddSingleton<IImportRepository, ImportRepository>();
         services.AddSingleton<Import.TransactionImportService>();
         services.AddSingleton<CategorizationService>();
+        services.AddSingleton<AiCategorizer>();
         services.AddSingleton<IReportRepository, ReportRepository>();
         services.AddSingleton<ReportingService>();
         services.AddSingleton<CredentialVault>();

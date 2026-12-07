@@ -9,7 +9,8 @@ namespace Hoard.Core.Categorization;
 /// <param name="Categorized">Of those, how many a rule claimed.</param>
 /// <param name="Uncategorized">Of those, how many no rule claimed.</param>
 /// <param name="FromImported">Of <paramref name="Categorized"/>, how many had carried a category from a CSV import that a rule has now replaced.</param>
-public sealed record CategorizationResult(int Examined, int Categorized, int Uncategorized, int FromImported = 0);
+/// <param name="FromProvider">Of the rows no rule claimed, how many got the bank's own category (Plaid) instead.</param>
+public sealed record CategorizationResult(int Examined, int Categorized, int Uncategorized, int FromImported = 0, int FromProvider = 0);
 
 /// <summary>
 /// Applies rules to transactions. Manual assignments are never overwritten. Rule-assigned categories are
@@ -54,10 +55,12 @@ public sealed class CategorizationService
         var rules = await _categories.ListRulesAsync(ct);
         var engine = new CategorizationEngine(rules);
         var candidates = await _transactions.ListForCategorizationAsync(includeRuleAssigned, includeImported, institutionId, ct);
+        ProviderCategoryMap? providerMap = null;
 
         var hits = new Dictionary<long, int>();
         int categorized = 0;
         int fromImported = 0;
+        int fromProvider = 0;
         foreach (var t in candidates)
         {
             ct.ThrowIfCancellationRequested();
@@ -65,8 +68,23 @@ public sealed class CategorizationService
             if (rule is null)
             {
                 // A row a rule used to own goes back to uncategorized; an imported category is left as the file had it.
-                if (t.CategorySource == CategorySource.Rule)
-                    await _transactions.SetCategoryAsync(t.Id, null, CategorySource.None, null, ct);
+                // An uncategorized row with a category from the bank (Plaid) takes that one when it maps cleanly.
+                if (t.CategorySource is CategorySource.Rule or CategorySource.None)
+                {
+                    long? fallback = null;
+                    if (t.ProviderCategory is not null)
+                    {
+                        providerMap ??= ProviderCategoryMap.Build(await _categories.ListCategoriesAsync(ct: ct));
+                        fallback = providerMap.Resolve(t.ProviderCategory);
+                    }
+                    if (fallback is not null)
+                    {
+                        await _transactions.SetCategoryAsync(t.Id, fallback, CategorySource.Provider, null, ct);
+                        fromProvider++;
+                    }
+                    else if (t.CategorySource == CategorySource.Rule)
+                        await _transactions.SetCategoryAsync(t.Id, null, CategorySource.None, null, ct);
+                }
                 continue;
             }
             if (t.CategoryId != rule.CategoryId || t.CategoryRuleId != rule.Id || t.CategorySource != CategorySource.Rule)
@@ -81,9 +99,9 @@ public sealed class CategorizationService
         foreach (var (ruleId, count) in hits)
             await _categories.RecordRuleHitsAsync(ruleId, count, ct);
 
-        var result = new CategorizationResult(candidates.Count, categorized, candidates.Count - categorized, fromImported);
-        _log.LogInformation("Categorization: {Examined} examined, {Categorized} matched by {Rules} rules ({FromImported} replaced an imported category)",
-            result.Examined, result.Categorized, engine.RuleCount, result.FromImported);
+        var result = new CategorizationResult(candidates.Count, categorized, candidates.Count - categorized - fromProvider, fromImported, fromProvider);
+        _log.LogInformation("Categorization: {Examined} examined, {Categorized} matched by {Rules} rules ({FromImported} replaced an imported category), {FromProvider} took the bank's category",
+            result.Examined, result.Categorized, engine.RuleCount, result.FromImported, result.FromProvider);
         return result;
     }
 

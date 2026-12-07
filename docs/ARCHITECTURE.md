@@ -20,7 +20,7 @@ Hoard.sln
 │  ├─ Domain/              entities + enums (Institution, Account, Transaction, BalanceSnapshot, SyncRun…)
 │  ├─ Data/                MySqlConnectionFactory, SchemaMigrator (embedded SQL scripts), Dapper repositories
 │  ├─ Security/            ISecretProtector (DPAPI / in-memory), CredentialVault (AES-256-GCM envelope encryption)
-│  ├─ Categorization/      CategorizationEngine (pure rule matcher), MerchantKey, CategorizationService
+│  ├─ Categorization/      CategorizationEngine (pure rule matcher), MerchantKey, CategorizationService, ProviderCategoryMap, AiCategorizer
 │  ├─ Reporting/           ReportRepository (SQL aggregations), BalanceReconstructor (pure), ReportingService
 │  ├─ Providers/           IFinancialProvider + SimpleFin/ (protocol client, parser, adapter) + RealEstate/ (RentCast client, provider, PropertyService)
 │  ├─ Import/              CsvTransactionParser, EmpowerDefaults, TransactionImportService (CSV history import)
@@ -289,6 +289,32 @@ market unprompted, with a one-line "not a licensed financial adviser" note. The 
 (`InvestmentWizard`, `RiskQuestionnaire`) runs the same agent with its own system prompt
 (`AdvisorService.StartInvestmentPlannerAsync`); the plan ends with a fenced JSON block of targets, which
 `InvestmentWizard.ParsePlan` strips and normalizes to 100%, and the plan is saved to `investment_plans`.
+
+## 5o. Bank categories and AI categorization (v5.1.0, migration 0014)
+
+**Schema.** `0014_ai_categorization.sql` adds `transactions.provider_category` (Plaid's
+`personal_finance_category.detailed`, else `primary`, upper-cased; null when Plaid's `confidence_level` is LOW or
+UNKNOWN) and `category_rules.origin` (`RuleOrigin`: 0 user, 1 AI). `CategorySource` gains `Provider = 4` and `Ai = 5`.
+The upsert writes `provider_category = COALESCE(VALUES(provider_category), provider_category)`, so a later download
+without one never blanks it.
+
+**Provider fallback.** `ProviderCategoryMap` maps about 70 Plaid codes to (group, name) pairs from the default
+category tree and resolves them against the user's current, visible categories case-insensitively; codes that do not
+point at one clear category (superstores, general merchandise) are deliberately absent. `CategorizationService.RunAsync`
+consults it only after no rule matched, for rows whose source is None or Rule, and stores `Provider`. Provider and Ai
+rows are treated like Imported ones by `ListForCategorizationAsync`: the post-sync pass skips them, an explicit rule
+run lets a matching rule claim them, and an unmatched one is left alone.
+
+**AI suggestions.** `AiCategorizer` groups uncategorized (`None`) transactions by `MerchantKey`, masks runs of four or
+more digits, and sends batches of 60 merchants with the category list (cached system prompt) to the Advisor's model
+using structured JSON output (`ResponseSchema`, strict). It needs the Advisor's consent, key and *allow transaction
+detail*. Transaction ids never leave the PC: merchants are numbered within the batch. `ParseResponse` drops unknown
+merchants and category ids. `ApplyAsync` re-reads which transactions are still `None`, then either inserts (or reuses)
+a `Contains` rule on the merchant key at priority 500 with `Origin = Ai` and stores `Rule`, or stores `Ai` without a
+rule (always for keys under four characters). `AutoApplyAsync(since)` runs at the end of `SyncService.SyncAllAsync`
+for transactions created by that sync only, applying suggestions that are high-confidence, "always" and rule-safe; it
+re-reads `hoard.json` each time because the Windows service loads settings once at start. Failures are logged and
+never fail the sync. Settings: `Categorization.AiAfterSync`, `Categorization.AiReviewedOnce`.
 
 ## 6. Transaction de-duplication
 

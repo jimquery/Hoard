@@ -11,7 +11,8 @@ public sealed record ProviderTransaction(
     string Description,
     string? Payee,
     string? Memo,
-    bool IsPending);
+    bool IsPending,
+    string? ProviderCategory = null);
 
 public sealed record ProviderAccount(
     string ExternalId,

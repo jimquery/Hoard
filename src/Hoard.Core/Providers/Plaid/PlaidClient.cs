@@ -344,7 +344,20 @@ public sealed partial class PlaidClient
             Description: string.IsNullOrWhiteSpace(original) ? name : original,
             Payee: Str(t, "merchant_name"),
             Memo: string.IsNullOrWhiteSpace(original) || original == name ? null : name,
-            IsPending: t["pending"]?.GetValueKind() == JsonValueKind.True));
+            IsPending: t["pending"]?.GetValueKind() == JsonValueKind.True,
+            ProviderCategory: PersonalFinanceCategory(t)));
+    }
+
+    /// <summary>
+    /// Plaid's personal_finance_category, the detailed value ("FOOD_AND_DRINK_COFFEE"), or the primary one when
+    /// there is no detailed value. Null when Plaid marks its own guess LOW or UNKNOWN confidence.
+    /// </summary>
+    public static string? PersonalFinanceCategory(JsonNode t)
+    {
+        if (t["personal_finance_category"] is not JsonObject pfc) return null;
+        if (Str(pfc, "confidence_level") is "LOW" or "UNKNOWN") return null;
+        var value = Str(pfc, "detailed") ?? Str(pfc, "primary");
+        return string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToUpperInvariant();
     }
 
     /// <summary>Calls that only read, so repeating one is harmless.</summary>

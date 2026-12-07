@@ -15,11 +15,13 @@
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
         <ui:Button Content="Import CSV" Icon="{ui:SymbolIcon ArrowImport24}" Click="OnImportClick" Margin="0,0,8,0" ToolTip="Import transaction history exported from Empower (CSV)"/>
         <ui:Button Content="Categories &amp; rules" Icon="{ui:SymbolIcon Tag24}" Click="OnCategoriesRulesClick" Margin="0,0,8,0"/>
+        <ui:Button Content="Categorize with AI" Icon="{ui:SymbolIcon Sparkle24}" Click="OnAiCategorizeClick" Margin="0,0,8,0"
+                   ToolTip="Claude suggests a category for each merchant that is still uncategorized; you review the suggestions, and accepted ones become rules. Uses the AI Advisor's Anthropic key."/>
         <ui:Button Content="Run rules" Icon="{ui:SymbolIcon Play24}" Command="{Binding RunRulesCommand}" ToolTip="Re-apply every rule to transactions you have not categorized by hand, including imported rows: where a rule matches, it replaces the category the imported file supplied."/>
       </StackPanel>
       <StackPanel>
         <TextBlock Text="Transactions" Style="{StaticResource PageTitle}"/>
-        <TextBlock Text="Change a category with the drop-down (type part of a name to filter it); ✎ means you set it, ⚙ a rule, ⇲ an import. Hoard offers to make a rule from each edit. Tick Duplicate to leave a second copy out of every report (Reports › Possible duplicates finds them)." Style="{StaticResource Note}"/>
+        <TextBlock Text="Change a category with the drop-down (type part of a name to filter it); ✎ means you set it, ⚙ a rule, ⇲ an import, ◇ your bank's category (Plaid), ✦ an accepted AI suggestion. Hoard offers to make a rule from each edit. Tick Duplicate to leave a second copy out of every report (Reports › Possible duplicates finds them)." Style="{StaticResource Note}"/>
       </StackPanel>
     </DockPanel>
 

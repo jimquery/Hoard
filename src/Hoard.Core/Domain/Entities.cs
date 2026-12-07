@@ -117,6 +117,8 @@ public sealed class Transaction
     public CategorySource CategorySource { get; set; } = CategorySource.None;
     public long? CategoryRuleId { get; set; }
     public string? Notes { get; set; }
+    /// <summary>The provider's own category, e.g. Plaid's "FOOD_AND_DRINK_RESTAURANT"; null when it sends none.</summary>
+    public string? ProviderCategory { get; set; }
     /// <summary>
     /// The previous provider's id when this row came from an account's old connection and the new one (after a
     /// handover) matched it and took it over; see <see cref="AccountHandover"/>.
@@ -155,6 +157,22 @@ public enum CategorySource
     /// wins over the file and the row is stored as <see cref="Rule"/> instead.
     /// </summary>
     Imported = 3,
+    /// <summary>
+    /// From the provider's own category (Plaid's personal_finance_category) because no rule matched. Like
+    /// <see cref="Imported"/>: the post-sync pass leaves it alone; "Run rules" or a new rule may replace it.
+    /// </summary>
+    Provider = 4,
+    /// <summary>A one-off category Claude suggested and the user accepted (no rule was made). Treated like <see cref="Imported"/>.</summary>
+    Ai = 5,
+}
+
+/// <summary>Who made a rule.</summary>
+public enum RuleOrigin
+{
+    /// <summary>The user, or a built-in rule.</summary>
+    User = 0,
+    /// <summary>Created from an accepted AI categorization suggestion.</summary>
+    Ai = 1,
 }
 
 public enum CategoryKind
@@ -206,6 +224,7 @@ public sealed class CategoryRule
     public long CategoryId { get; set; }
     public bool IsEnabled { get; set; } = true;
     public bool IsSystem { get; set; }
+    public RuleOrigin Origin { get; set; }
     public int HitCount { get; set; }
     public DateTime? LastHitAtUtc { get; set; }
     public DateTime CreatedAtUtc { get; set; }

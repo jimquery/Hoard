@@ -145,10 +145,10 @@ public sealed class FakeTransactionRepository : ITransactionRepository
     public Task<IReadOnlyList<CategorizationCandidate>> ListForCategorizationAsync(bool includeRuleAssigned, bool includeImported, long? institutionId, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<CategorizationCandidate>>(Items
             .Where(t => t.CategorySource != CategorySource.Manual
-                        && (includeImported || t.CategorySource != CategorySource.Imported)
+                        && (includeImported || t.CategorySource is not (CategorySource.Imported or CategorySource.Provider or CategorySource.Ai))
                         && (includeRuleAssigned || t.CategorySource == CategorySource.None))
             .Where(t => institutionId is null || AccountInstitution.Count == 0 || AccountInstitution.GetValueOrDefault(t.AccountId) == institutionId)
-            .Select(t => new CategorizationCandidate { Id = t.Id, AccountId = t.AccountId, Description = t.Description, Payee = t.Payee, Amount = t.Amount, CategoryId = t.CategoryId, CategorySource = t.CategorySource, CategoryRuleId = t.CategoryRuleId })
+            .Select(t => new CategorizationCandidate { Id = t.Id, AccountId = t.AccountId, Description = t.Description, Payee = t.Payee, Amount = t.Amount, CategoryId = t.CategoryId, CategorySource = t.CategorySource, CategoryRuleId = t.CategoryRuleId, ProviderCategory = t.ProviderCategory, CreatedAtUtc = t.CreatedAtUtc })
             .ToList());
 
     /// <summary>AccountId → InstitutionId, so institution-scoped categorization can be simulated.</summary>
@@ -281,4 +281,12 @@ public sealed class FakeProvider(ProviderKind kind = ProviderKind.SimpleFin) : I
         Requests.Add(request);
         return Task.FromResult(Response(request));
     }
+}
+
+public sealed class FakeSecretSettingsStore : ISecretSettingsStore
+{
+    private readonly Dictionary<string, SealedSecret> _items = new();
+    public Task<SealedSecret?> GetAsync(string key, CancellationToken ct = default) => Task.FromResult(_items.GetValueOrDefault(key));
+    public Task SaveAsync(string key, SealedSecret secret, CancellationToken ct = default) { _items[key] = secret; return Task.CompletedTask; }
+    public Task DeleteAsync(string key, CancellationToken ct = default) { _items.Remove(key); return Task.CompletedTask; }
 }

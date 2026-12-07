@@ -50,6 +50,7 @@
               <DataGridTextColumn Header="Account" Binding="{Binding AccountName}" Width="140"/>
               <DataGridTextColumn Header="Hits" Binding="{Binding HitCount}" Width="50"/>
               <DataGridCheckBoxColumn Header="Built-in" Binding="{Binding IsSystem, Mode=OneWay}" Width="60"/>
+              <DataGridTextColumn Header="From" Binding="{Binding OriginText, Mode=OneWay}" Width="50" IsReadOnly="True"/>
             </DataGrid.Columns>
           </DataGrid>
         </DockPanel>

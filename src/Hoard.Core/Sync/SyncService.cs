@@ -43,6 +43,7 @@ public sealed class SyncService
     private readonly InvestmentSyncService? _investmentSync;
     private readonly PriceHistoryService? _prices;
     private readonly ManualInvestmentService? _manualInvestments;
+    private readonly AiCategorizer? _aiCategorizer;
 
     public SyncService(
         IInstitutionRepository institutions,
@@ -57,8 +58,10 @@ public sealed class SyncService
         ILogger<SyncService> log,
         InvestmentSyncService? investmentSync = null,
         PriceHistoryService? prices = null,
-        ManualInvestmentService? manualInvestments = null)
+        ManualInvestmentService? manualInvestments = null,
+        AiCategorizer? aiCategorizer = null)
     {
+        _aiCategorizer = aiCategorizer;
         _investmentSync = investmentSync;
         _prices = prices;
         _manualInvestments = manualInvestments;
@@ -76,6 +79,7 @@ public sealed class SyncService
 
     public async Task<IReadOnlyList<SyncResult>> SyncAllAsync(CancellationToken ct = default)
     {
+        var started = DateTime.UtcNow.AddSeconds(-5);
         var results = new List<SyncResult>();
         foreach (var inst in await _institutions.ListAsync(ct))
         {
@@ -84,7 +88,29 @@ public sealed class SyncService
             results.Add(await SyncInstitutionAsync(inst.Id, ct));
         }
         await RefreshInvestmentPricesAsync(ct);
+        await AutoCategorizeAsync(started, ct);
         return results;
+    }
+
+    /// <summary>What the automatic AI categorization did after the last full sync; null when it did not run.</summary>
+    public AiApplyResult? LastAutoCategorization { get; private set; }
+
+    /// <summary>
+    /// After a full sync, when Settings allow it: Claude's high-confidence suggestions for the merchants of the new,
+    /// still uncategorized transactions become rules. A failure here never fails the sync.
+    /// </summary>
+    private async Task AutoCategorizeAsync(DateTime sinceUtc, CancellationToken ct)
+    {
+        LastAutoCategorization = null;
+        if (_aiCategorizer is null) return;
+        try
+        {
+            LastAutoCategorization = await _aiCategorizer.AutoApplyAsync(sinceUtc, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.LogWarning(ex, "AI categorization after the sync failed; the transactions stay uncategorized for review.");
+        }
     }
 
     /// <summary>
@@ -201,6 +227,7 @@ public sealed class SyncService
                         Payee = pt.Payee,
                         Memo = pt.Memo,
                         IsPending = pt.IsPending,
+                        ProviderCategory = pt.ProviderCategory,
                         Fingerprint = TransactionFingerprint.Compute(accountId, pt.PostedAtUtc, pt.Amount, pt.Description),
                     }, ct);
                     if (outcome == UpsertOutcome.Inserted) run.TransactionsAdded++;

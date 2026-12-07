@@ -633,6 +633,8 @@ public sealed partial class MainViewModel : ObservableObject
             var results = await _sync.SyncAllAsync();
             flagged = results.Sum(r => r.PossibleDuplicates);
             StatusMessage = Summarize(results);
+            if (_sync.LastAutoCategorization is { TransactionsCategorized: > 0 } ai)
+                StatusMessage += $" AI categorized {ai.TransactionsCategorized} new transaction(s)" + (ai.RulesCreated > 0 ? $" and added {ai.RulesCreated} rule(s)." : ".");
         }
         catch (Exception ex)
         {

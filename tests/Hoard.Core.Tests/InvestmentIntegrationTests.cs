@@ -122,7 +122,48 @@ public class InvestmentIntegrationTests
         Assert.Equal(0, report.History.Count(p => p.Value < 0));
     }
 
-    private static async Task ResetAsync(string conn)
+    [Fact]
+    public async Task Bank_categories_and_ai_rules_round_trip_through_mysql()
+    {
+        if (string.IsNullOrEmpty(Conn)) return;
+        await ResetAsync(Conn);
+        var factory = new MySqlConnectionFactory(Conn);
+        Assert.Contains("0014_ai_categorization.sql", await new SchemaMigrator(factory).MigrateAsync());
+
+        var institutions = new InstitutionRepository(factory);
+        var accounts = new AccountRepository(factory);
+        var transactions = new TransactionRepository(factory);
+        var categories = new CategoryRepository(factory);
+        var inst = new Institution { Name = "Sandbox Bank", Provider = ProviderKind.Plaid, CreatedAtUtc = DateTime.UtcNow };
+        inst.Id = await institutions.InsertAsync(inst);
+        var accountId = await accounts.UpsertAsync(new Account { InstitutionId = inst.Id, ExternalId = "acc", Name = "Card", Currency = "USD", BalanceDateUtc = DateTime.UtcNow });
+
+        Transaction Tx(string id, string desc, string? bank) => new()
+        {
+            AccountId = accountId, ExternalId = id, PostedAtUtc = DateTime.UtcNow.Date, Amount = -4.5m, Description = desc,
+            ProviderCategory = bank, Fingerprint = id,
+        };
+        Assert.Equal(UpsertOutcome.Inserted, await transactions.UpsertAsync(Tx("t1", "BLUE BOTTLE 0042", "FOOD_AND_DRINK_COFFEE")));
+        Assert.Equal(UpsertOutcome.Inserted, await transactions.UpsertAsync(Tx("t2", "MYSTERY 77", null)));
+        // A later download without a category keeps the one already stored.
+        await transactions.UpsertAsync(Tx("t1", "BLUE BOTTLE 0042", null)); // checked below: provider_category survives
+
+        var result = await new Categorization.CategorizationService(categories, transactions, NullLogger<Categorization.CategorizationService>.Instance).CategorizeNewAsync();
+        Assert.Equal(1, result.FromProvider);
+
+        var candidates = await transactions.ListForCategorizationAsync(includeRuleAssigned: true, includeImported: true, institutionId: null);
+        var coffee = candidates.Single(c => c.Description.StartsWith("BLUE"));
+        Assert.Equal((CategorySource.Provider, "FOOD_AND_DRINK_COFFEE"), (coffee.CategorySource, coffee.ProviderCategory));
+        Assert.True(coffee.CreatedAtUtc > DateTime.UtcNow.AddMinutes(-5));
+        // The post-sync pass does not return bank- or AI-categorized rows.
+        Assert.Single(await transactions.ListForCategorizationAsync(includeRuleAssigned: false, includeImported: false, institutionId: null));
+
+        var ruleId = await categories.InsertRuleAsync(new CategoryRule { Pattern = "MYSTERY", CategoryId = coffee.CategoryId!.Value, Priority = 500, Origin = RuleOrigin.Ai });
+        Assert.Equal(RuleOrigin.Ai, (await categories.ListRulesAsync()).Single(r => r.Id == ruleId).Origin);
+        Assert.Equal("AI", (await categories.ListRuleRowsAsync()).Single(r => r.Id == ruleId).OriginText);
+    }
+
+    internal static async Task ResetAsync(string conn)
     {
         var csb = new MySqlConnectionStringBuilder(conn);
         var db = csb.Database;
